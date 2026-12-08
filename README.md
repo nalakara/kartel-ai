@@ -1,3 +1,5 @@
+<img src="public/logos/kartel-ai-primary.svg" alt="Kartel AI" width="590">
+
 # Kartel AI (Multi Agent Cartel)
 
 Cross-platform (macOS / Windows / Android / iOS) multi-account manager for AI assistants, built with Tauri 2. Unofficial fork of [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager) (Apache 2.0), rebranded as Kartel AI with English and Indonesian interface languages.

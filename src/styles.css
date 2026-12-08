@@ -6368,6 +6368,15 @@ body,
   flex-shrink: 0;
 }
 
+.settings-brand-logo {
+  width: 200px;
+  max-width: 60%;
+  height: auto;
+  display: block;
+  margin: 2px auto 12px;
+  border-radius: 12px;
+}
+
 .me-profile-meta {
   min-width: 0;
   display: flex;
@@ -10366,4 +10375,110 @@ body.wx-col-resizing * {
 
 .mini-link-btn.danger {
   color: var(--danger, #dc2626);
+}
+
+/* Kartel AI Skill Library (desktop skills tab) */
+.skills-col {
+  padding: 10px;
+}
+.skills-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.skills-head-actions .wx-pill-btn {
+  align-self: auto;
+}
+.skills-search-box {
+  margin: 0;
+}
+.skills-row {
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  transition: border-color 0.14s ease;
+}
+.skills-row:hover {
+  border-color: var(--wx-accent);
+}
+.skills-form-card,
+.skills-detail-card,
+.skills-scan-card {
+  gap: 8px;
+}
+.skills-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wx-text-sub);
+}
+.skills-content-input {
+  font-family: inherit;
+}
+.skills-content-pre {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  background: var(--wx-input-bg);
+  border: 1px solid var(--wx-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--wx-text);
+}
+.skills-back-btn {
+  align-self: flex-start;
+}
+.skills-action-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.skills-action-row .skills-select {
+  flex: 1;
+  min-width: 0;
+}
+.skills-import-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.skills-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+.skills-scan-report {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skills-scan-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 1.2fr) auto auto;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--wx-text);
+  border-top: 1px solid var(--wx-border);
+  padding-top: 6px;
+}
+.skills-scan-source {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skills-scan-note {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: var(--wx-text-sub);
+  line-height: 1.45;
 }

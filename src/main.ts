@@ -37,6 +37,7 @@ import type {
   GroupWorkflowMode,
   ImportSyncBundleResponse,
   InstallUpdateOutcome,
+  LibrarySkill,
   CloudSyncConfigQrResult,
   CloudSyncProvider,
   CloudSyncPushResult,
@@ -52,6 +53,7 @@ import type {
   QuotaDetail,
   ScanQrResult,
   SiteAdaptersSnapshot,
+  SkillScanReport,
   SubscriptionNode,
   SyncImportSummary,
   ThemeMode,
@@ -252,6 +254,7 @@ type ModalMode =
       saving?: boolean;
     }
   | { kind: "delete-group"; group: GroupChatRecord }
+  | { kind: "delete-skill"; skill: LibrarySkill; error?: string }
   | {
       kind: "settings";
       minimizeToTray: boolean;
@@ -736,6 +739,7 @@ const ICON_PLUS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" s
 const ICON_CHAT_BUBBLE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`;
 const ICON_CONTACTS_RAIL = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
 const ICON_POOL_RAIL = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a15 15 0 0 0 0 18"/><path d="M12.5 3a15 15 0 0 1 0 18"/></svg>`;
+const ICON_SKILL_RAIL = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
 const ICON_MORE_DOTS = `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`;
 const ICON_CHEVRON_DOWN = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
 const ICON_CHEVRON_RIGHT = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
@@ -1460,9 +1464,97 @@ function setChatPlatformFilter(next: string): void {
 }
 
 const mobileCollapsedGroups = new Set<string>(loadStringSetStorage(MOBILE_COLLAPSED_GROUPS_KEY));
-type DesktopTab = "chats" | "contacts" | "pools";
+type DesktopTab = "chats" | "contacts" | "pools" | "skills";
 let desktopTab: DesktopTab = "chats";
 let desktopSearchQuery = "";
+type SkillsView = "list" | "detail" | "form" | "import";
+interface SkillsFormDraft {
+  id: string | null;
+  name: string;
+  description: string;
+  capability: string;
+  content: string;
+  tags: string;
+  enabled: boolean;
+}
+const emptySkillsForm = (): SkillsFormDraft => ({
+  id: null,
+  name: "",
+  description: "",
+  capability: "",
+  content: "",
+  tags: "",
+  enabled: true,
+});
+// Kartel AI Skill Library (desktop tab): inline list / detail / form /
+// import views. Backend commands (list_skills, save_library_skill,
+// delete_library_skill, import_library_skill, collect_skills_from_groups,
+// install_skill_to_group, send_skill_to_account, scan_account_skills) are
+// invoked via callCommand / invoke and refresh from the returned snapshot.
+const skillsUi: {
+  view: SkillsView;
+  query: string;
+  selectedId: string | null;
+  form: SkillsFormDraft;
+  formError: string | null;
+  importText: string;
+  importFileName: string;
+  importBusy: boolean;
+  collectBusy: boolean;
+  scanAccountKey: string;
+  scanBusy: boolean;
+  scanReport: SkillScanReport | null;
+  scanAccountName: string;
+} = {
+  view: "list",
+  query: "",
+  selectedId: null,
+  form: emptySkillsForm(),
+  formError: null,
+  importText: "",
+  importFileName: "",
+  importBusy: false,
+  collectBusy: false,
+  scanAccountKey: "",
+  scanBusy: false,
+  scanReport: null,
+  scanAccountName: "",
+};
+
+function formatSkillDate(value: string | number | null | undefined): string {
+  if (value == null || value === "") return "—";
+  if (typeof value === "number") return new Date(value).toLocaleString(getLanguage());
+  const trimmed = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return trimmed.slice(0, 16).replace("T", " ");
+  const ms = Number(trimmed);
+  if (Number.isFinite(ms) && ms > 0) return new Date(ms).toLocaleString(getLanguage());
+  return trimmed;
+}
+
+function skillSourceDisplayName(state: ManagerSnapshot, skill: LibrarySkill): string {
+  if (skill.sourceProvider && skill.sourceUuid) {
+    const acc = state.accounts.find(
+      (a) => a.providerId === skill.sourceProvider && a.uuid === skill.sourceUuid
+    );
+    if (acc) return localizeAccountAlias(acc.alias);
+  }
+  return (skill.sourceName ?? "").trim() || "—";
+}
+
+function skillsEffectiveQuery(): string {
+  return skillsUi.query.trim() || desktopSearchQuery.trim();
+}
+
+function filterLibrarySkills(state: ManagerSnapshot): LibrarySkill[] {
+  const skills = state.skillLibrary ?? [];
+  const q = skillsEffectiveQuery().toLowerCase();
+  if (!q) return skills;
+  return skills.filter((sk) =>
+    [sk.name, sk.description, sk.capability, sk.sourceName ?? "", sk.sourceGroup ?? "", sk.tags.join(" ")]
+      .some((v) => v.toLowerCase().includes(q))
+  );
+}
+
 let desktopQuickMenuOpen = false;
 let desktopDrawerOpen = false;
 let groupTargetPopoverOpen = false;
@@ -2045,8 +2137,8 @@ async function openCommunityModal(force = false): Promise<void> {
   }
 }
 
-function renderAppLogoSvg(className: string): string {
-  return `<svg class="${className}" viewBox="0 0 512 512" aria-label="Kartel AI" role="img"><rect x="20" y="20" width="472" height="472" rx="112" fill="#1556E8"/><rect x="127" y="130" width="302" height="210" rx="36" fill="#65DED0"/><rect x="83" y="172" width="302" height="210" rx="36" fill="#F7FAFF"/><circle cx="234" cy="247" r="33" fill="#1556E8"/><path d="M 167 333 C 167 308 190 290 220 290 H 248 C 278 290 301 308 301 333 Q 301 342 292 342 H 176 Q 167 342 167 333 Z" fill="#1556E8"/></svg>`;
+function renderAppLogoImg(className: string): string {
+  return `<img class="${className}" src="/logos/kartel-ai-icon.png" alt="Kartel AI" />`;
 }
 
 function renderDesktopLeftRail(state: ManagerSnapshot): string {
@@ -2064,7 +2156,7 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
     <aside class="wx-rail" data-wx-drag="1">
       <div class="wx-rail-drag-spacer" data-wx-drag="1"></div>
       <div class="wx-rail-brand" data-wx-drag="1" title="${tHtml("叠号 · AI 助手多账号工作台")}">
-        ${renderAppLogoSvg("wx-rail-brand-img")}
+        ${renderAppLogoImg("wx-rail-brand-img")}
       </div>
       <nav class="wx-rail-nav" aria-label="${tHtml("主导航")}">
         <button class="wx-rail-btn ${desktopTab === "chats" ? "active" : ""}" data-desktop-tab="chats" title="${tHtml("消息与对话")}" type="button">
@@ -2081,6 +2173,10 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
         <button class="wx-rail-btn ${desktopTab === "pools" ? "active" : ""}" data-desktop-tab="pools" title="${tHtml("代理池路由")}" type="button">
           <span class="wx-rail-icon">${ICON_POOL_RAIL}</span>
           <span class="wx-rail-label">${tHtml("代理池")}</span>
+        </button>
+        <button class="wx-rail-btn ${desktopTab === "skills" ? "active" : ""}" data-desktop-tab="skills" title="${tHtml("技能库")}" type="button">
+          <span class="wx-rail-icon">${ICON_SKILL_RAIL}</span>
+          <span class="wx-rail-label">${tHtml("技能库")}</span>
         </button>
       </nav>
       <div class="wx-rail-footer">
@@ -2851,12 +2947,199 @@ function renderDesktopPoolsTab(state: ManagerSnapshot, query: string): string {
   `;
 }
 
+function renderDesktopSkillsTab(state: ManagerSnapshot): string {
+  const skills = state.skillLibrary ?? [];
+  const filtered = filterLibrarySkills(state);
+  const q = skillsEffectiveQuery();
+  const selected =
+    skillsUi.view === "detail" && skillsUi.selectedId
+      ? skills.find((sk) => sk.id === skillsUi.selectedId) ?? null
+      : null;
+  const accountKeyOf = (a: AccountRecord): string => `${a.providerId}|||${a.uuid}`;
+  const accountLabel = (a: AccountRecord): string =>
+    `${localizeAccountAlias(a.alias)} (${localizeProviderShortName(state.providers.find((pr) => pr.id === a.providerId) ?? null) || a.providerId})`;
+  const scanKey =
+    skillsUi.scanAccountKey ||
+    (state.accounts[0] ? accountKeyOf(state.accounts[0]) : "");
+
+  const headHtml = `
+    <div class="wx-pools-head-card">
+      <div>
+        <div class="wx-pools-title">${tHtml("技能库")}</div>
+        <div class="wx-pools-sub">${tHtml("共 {0} 个技能", skills.length)}</div>
+      </div>
+      <div class="skills-head-actions">
+        <button class="wx-pill-btn" data-skills-collect type="button" ${skillsUi.collectBusy ? "disabled" : ""}>${skillsUi.collectBusy ? tHtml("正在收集...") : tHtml("从群聊收集")}</button>
+        <button class="wx-pill-btn" data-skills-view="import" type="button">${tHtml("导入技能")}</button>
+        <button class="wx-pill-btn primary" data-skills-add type="button">${tHtml("添加技能")}</button>
+      </div>
+    </div>
+    <div class="wx-search-box skills-search-box">
+      <span class="wx-search-icon">${ICON_SEARCH}</span>
+      <input id="skills-search-input" class="wx-search-input" type="text" placeholder="${tHtml("搜索技能名称、用途、标签或来源…")}" value="${escapeHtml(skillsUi.query)}" autocomplete="off" />
+    </div>`;
+
+  if (skillsUi.view === "form") {
+    const f = skillsUi.form;
+    return `
+    <div class="wx-pools-col skills-col">
+      ${headHtml}
+      <div class="wx-pool-card skills-form-card">
+        <div class="wx-pool-card-top"><span class="wx-pool-name">${f.id ? tHtml("编辑技能") : tHtml("添加技能")}</span></div>
+        ${skillsUi.formError ? `<div class="modal-error-box">${escapeHtml(skillsUi.formError)}</div>` : ""}
+        <label class="skills-field-label">${tHtml("技能名称")}</label>
+        <input id="skills-form-name" class="modal-input" maxlength="48" placeholder="${tHtml("技能名称（如：代码审查规范）")}" value="${escapeHtml(f.name)}" />
+        <label class="skills-field-label">${tHtml("技能描述")}</label>
+        <input id="skills-form-desc" class="modal-input" maxlength="120" placeholder="${tHtml("简短说明（选填）")}" value="${escapeHtml(f.description)}" />
+        <label class="skills-field-label">${tHtml("技能用途")}</label>
+        <input id="skills-form-capability" class="modal-input" maxlength="120" placeholder="${tHtml("请输入技能用途（用于什么）")}" value="${escapeHtml(f.capability)}" />
+        <label class="skills-field-label">${tHtml("技能内容")}</label>
+        <textarea id="skills-form-content" class="modal-textarea skills-content-input" rows="8" maxlength="8000" placeholder="${tHtml("输入技能指令原文…")}">${escapeHtml(f.content)}</textarea>
+        <label class="skills-field-label">${tHtml("标签（用逗号分隔）")}</label>
+        <input id="skills-form-tags" class="modal-input" maxlength="200" placeholder="code-review, api" value="${escapeHtml(f.tags)}" />
+        <label class="skill-toggle-label"><input id="skills-form-enabled" type="checkbox" ${f.enabled ? "checked" : ""} /><span>${tHtml("启用技能")}</span></label>
+        <div class="skill-editor-actions">
+          <button class="mini-btn" data-skills-cancel type="button">${tHtml("取消")}</button>
+          <button class="mini-btn primary-text" data-skills-save type="button">${tHtml("保存技能")}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (skillsUi.view === "import") {
+    return `
+    <div class="wx-pools-col skills-col">
+      ${headHtml}
+      <div class="wx-pool-card skills-form-card">
+        <div class="wx-pool-card-top"><span class="wx-pool-name">${tHtml("导入技能")}</span></div>
+        <div class="skills-import-row">
+          <label class="wx-pill-btn" for="skills-import-file">${tHtml("选择文件")}</label>
+          <input id="skills-import-file" class="skills-file-input" type="file" accept=".md,.txt,text/markdown,text/plain" />
+          ${skillsUi.importFileName ? `<span class="wx-pools-sub">${tHtml("文件已读取：{0}", escapeHtml(skillsUi.importFileName))}</span>` : ""}
+        </div>
+        <label class="skills-field-label">${tHtml("粘贴技能文本")}</label>
+        <textarea id="skills-import-text" class="modal-textarea skills-content-input" rows="10" placeholder="${tHtml("或粘贴技能 Markdown / 文本")}" spellcheck="false">${escapeHtml(skillsUi.importText)}</textarea>
+        <div class="skill-editor-actions">
+          <button class="mini-btn" data-skills-back type="button">${tHtml("取消")}</button>
+          <button class="mini-btn primary-text" data-skills-do-import type="button" ${skillsUi.importBusy ? "disabled" : ""}>${skillsUi.importBusy ? tHtml("导入中...") : tHtml("导入技能")}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (selected) {
+    const groupOptions = state.groupChats
+      .map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`)
+      .join("");
+    const accountOptions = state.accounts
+      .map((a) => `<option value="${escapeHtml(accountKeyOf(a))}">${escapeHtml(accountLabel(a))}</option>`)
+      .join("");
+    return `
+    <div class="wx-pools-col skills-col">
+      ${headHtml}
+      <div class="wx-pool-card skills-detail-card">
+        <button class="mini-btn skills-back-btn" data-skills-back type="button">‹ ${tHtml("返回技能库")}</button>
+        <div class="wx-pool-card-top">
+          <span class="wx-pool-name">${escapeHtml(selected.name)}</span>
+          <span class="wx-brand-tag">${selected.enabled ? tHtml("已启用") : tHtml("已禁用")}</span>
+        </div>
+        <div class="wx-pool-meta"><span>${tHtml("技能用途")}: ${escapeHtml(selected.capability || "—")}</span></div>
+        ${selected.description ? `<div class="skill-card-desc">${escapeHtml(selected.description)}</div>` : ""}
+        <div class="wx-drawer-kv"><span>${tHtml("来源账号")}</span><strong>${escapeHtml(skillSourceDisplayName(state, selected))}</strong></div>
+        <div class="wx-drawer-kv"><span>${tHtml("来源群聊")}</span><strong>${escapeHtml((selected.sourceGroup ?? "").trim() || "—")}</strong></div>
+        <div class="wx-drawer-kv"><span>${tHtml("创建时间")}</span><strong>${escapeHtml(formatSkillDate(selected.createdAt))}</strong></div>
+        <div class="wx-drawer-kv"><span>${tHtml("更新时间")}</span><strong>${escapeHtml(formatSkillDate(selected.updatedAt))}</strong></div>
+        ${selected.tags.length > 0 ? `<div class="wx-pool-accounts">${selected.tags.map((tag) => `<span class="wx-pool-acc-chip">${escapeHtml(tag)}</span>`).join("")}</div>` : ""}
+        <label class="skills-field-label">${tHtml("技能内容")}</label>
+        <pre class="skills-content-pre">${escapeHtml(selected.content)}</pre>
+        <div class="skill-editor-actions">
+          <button class="mini-btn" data-skills-edit type="button">${tHtml("编辑技能")}</button>
+          <button class="mini-btn danger-text" data-skills-delete type="button">${tHtml("删除技能")}</button>
+        </div>
+        <div class="skills-action-row">
+          <select id="skills-install-group" class="modal-input skills-select">${groupOptions || `<option value="">${tHtml("选择群聊")}</option>`}</select>
+          <button class="mini-btn primary-text" data-skills-install type="button" ${state.groupChats.length === 0 ? "disabled" : ""}>${tHtml("安装到群聊")}</button>
+        </div>
+        <div class="skills-action-row">
+          <select id="skills-send-account" class="modal-input skills-select">${accountOptions || `<option value="">${tHtml("选择账号")}</option>`}</select>
+          <button class="mini-btn primary-text" data-skills-send type="button" ${state.accounts.length === 0 ? "disabled" : ""}>${tHtml("发送到账号")}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  const report = skillsUi.scanReport;
+  return `
+    <div class="wx-pools-col skills-col">
+      ${headHtml}
+      ${
+        filtered.length === 0
+          ? `<div class="wx-empty-col">
+               <div class="wx-empty-text">${q ? t("未找到匹配的技能") : t("尚未添加技能")}</div>
+               <button class="wx-pill-btn primary" data-skills-add type="button">+ ${tHtml("添加技能")}</button>
+             </div>`
+          : `<div class="wx-pool-list">
+              ${filtered
+                .map(
+                  (sk) => `
+                    <button class="wx-pool-card skills-row" data-skills-open="${escapeHtml(sk.id)}" type="button">
+                      <div class="wx-pool-card-top">
+                        <span class="wx-pool-name">${escapeHtml(sk.name)}</span>
+                        <span class="wx-brand-tag">${sk.enabled ? tHtml("已启用") : tHtml("已禁用")}</span>
+                      </div>
+                      <div class="skill-card-desc">${escapeHtml(sk.capability || sk.description || "—")}</div>
+                      <div class="wx-pool-meta">
+                        <span>${tHtml("来源")}: ${escapeHtml(skillSourceDisplayName(state, sk))}</span>
+                      </div>
+                      ${
+                        sk.tags.length > 0
+                          ? `<div class="wx-pool-accounts">${sk.tags.map((tag) => `<span class="wx-pool-acc-chip">${escapeHtml(tag)}</span>`).join("")}</div>`
+                          : ""
+                      }
+                    </button>`
+                )
+                .join("")}
+            </div>`
+      }
+      <div class="wx-pool-card skills-scan-card">
+        <div class="wx-pool-card-top"><span class="wx-pool-name">${tHtml("扫描账号技能")}</span></div>
+        <div class="skills-action-row">
+          <select id="skills-scan-account" class="modal-input skills-select">
+            ${state.accounts.map((a) => `<option value="${escapeHtml(accountKeyOf(a))}" ${accountKeyOf(a) === scanKey ? "selected" : ""}>${escapeHtml(accountLabel(a))}</option>`).join("") || `<option value="">${tHtml("选择账号")}</option>`}
+          </select>
+          <button class="mini-btn primary-text" data-skills-scan type="button" ${skillsUi.scanBusy || state.accounts.length === 0 ? "disabled" : ""}>${skillsUi.scanBusy ? tHtml("正在扫描...") : tHtml("扫描账号")}</button>
+        </div>
+        ${
+          report
+            ? `<div class="skills-scan-report">
+                 <div class="wx-group-title">${tHtml("扫描结果")} · ${escapeHtml(skillsUi.scanAccountName)} — ${tHtml("共发现 {0} 个技能", report.totalFound)}</div>
+                 ${report.sources
+                   .map(
+                     (src) => `
+                     <div class="skills-scan-row">
+                       <span class="skills-scan-source">${escapeHtml(src.source)}</span>
+                       <span>${escapeHtml(src.status)}</span>
+                       <span>${src.found}</span>
+                       <span class="skills-scan-note">${escapeHtml(src.note)}</span>
+                     </div>`
+                   )
+                   .join("")}
+                 ${report.totalFound === 0 ? `<div class="wx-empty-text">${tHtml("未发现技能")}</div>` : ""}
+               </div>`
+            : ""
+        }
+      </div>
+    </div>`;
+}
+
 function renderDesktopMiddleColumn(state: ManagerSnapshot, provider: ProviderInfo): string {
   let bodyHtml = "";
   if (desktopTab === "chats") {
     bodyHtml = renderDesktopChatsTab(state, desktopSearchQuery);
   } else if (desktopTab === "contacts") {
     bodyHtml = renderDesktopContactsTab(state, provider, desktopSearchQuery);
+  } else if (desktopTab === "skills") {
+    bodyHtml = renderDesktopSkillsTab(state);
   } else {
     bodyHtml = renderDesktopPoolsTab(state, desktopSearchQuery);
   }
@@ -2865,7 +3148,9 @@ function renderDesktopMiddleColumn(state: ManagerSnapshot, provider: ProviderInf
       ? t("搜索会话、AI 或群聊...")
       : desktopTab === "contacts"
         ? t("搜索平台、账号、代理...")
-        : t("搜索代理池或节点...");
+        : desktopTab === "skills"
+          ? t("搜索技能名称、用途、标签或来源…")
+          : t("搜索代理池或节点...");
 
   return `
     <section class="middle-column wx-middle-col">
@@ -4121,7 +4406,7 @@ async function setModal(next: ModalMode): Promise<void> {
     document.querySelector<HTMLTextAreaElement>("#modal-group-context-input")?.focus();
   } else if (next.kind === "settings") {
     document.querySelector<HTMLInputElement>("#modal-shortcut-input")?.focus();
-  } else if (next.kind === "remove" || next.kind === "delete-group") {
+  } else if (next.kind === "remove" || next.kind === "delete-group" || next.kind === "delete-skill") {
     document.querySelector<HTMLButtonElement>("#modal-confirm-btn")?.focus();
   }
 }
@@ -4206,6 +4491,7 @@ async function callCommand(
       ((cmd === "create_group_chat" || cmd === "update_group_chat") && modal.kind === "group") ||
       ((cmd === "update_group_knowledge" || cmd === "reset_group_thread_binding") &&
         modal.kind === "group-knowledge") ||
+      (cmd === "delete_library_skill" && modal.kind === "delete-skill") ||
       ((cmd === "upsert_external_agent" || cmd === "delete_external_agent") &&
         modal.kind === "external-agents") ||
       (cmd === "update_app_settings" && modal.kind === "settings")
@@ -4775,6 +5061,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     return `
       <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
         <div class="modal-card settings-modal-card">
+          <img class="settings-brand-logo" src="/logos/kartel-ai-primary.svg" alt="Kartel AI" />
           <div class="modal-title">${isMobile ? t("应用设置") : t("桌面端设置")}</div>
           <label class="setting-row" for="modal-language-select">
             <span class="setting-label">${tHtml("界面语言")}</span>
@@ -5519,6 +5806,20 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <div class="modal-card">
           <div class="modal-title">${tHtml("删除群聊「{0}」", escapeHtml(modal.group.name))}</div>
           <div class="modal-desc">${tHtml("将删除该群聊及本地群聊记录。各成员账号与原生网页历史不受影响。")}</div>
+          <div class="modal-footer">
+            <button id="modal-cancel-btn" class="btn" type="button">${tHtml("取消")}</button>
+            <button id="modal-confirm-btn" class="btn danger" type="button">${tHtml("确认删除")}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+  if (modal.kind === "delete-skill") {
+    return `
+      <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-title">${tHtml("删除技能「{0}」", escapeHtml(modal.skill.name))}</div>
+          <div class="modal-desc">${tHtml("删除后无法恢复，确定删除该技能吗？")}</div>
           <div class="modal-footer">
             <button id="modal-cancel-btn" class="btn" type="button">${tHtml("取消")}</button>
             <button id="modal-confirm-btn" class="btn danger" type="button">${tHtml("确认删除")}</button>
@@ -6904,7 +7205,7 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
     <div class="mobile-im-scroll">
       <div class="me-scroll-content">
         <div class="me-profile-card">
-          ${renderAppLogoSvg("me-profile-logo")}
+          ${renderAppLogoImg("me-profile-logo")}
           <div class="me-profile-meta">
             <div class="me-profile-name">${tHtml("叠号")}</div>
             <div class="me-profile-sub">${tHtml("{0} 个账号 · {1} 个群聊 · {2} 个 API/CLI", state.accounts.length, state.groupChats.length, extCount)}</div>
@@ -9211,6 +9512,13 @@ function render(): void {
     "mobile-messages-search",
     "mobile-contact-search",
     "desktop-search-input",
+    "skills-search-input",
+    "skills-form-name",
+    "skills-form-desc",
+    "skills-form-capability",
+    "skills-form-content",
+    "skills-form-tags",
+    "skills-import-text",
     "custom-site-name",
     "custom-site-short",
     "custom-site-url",
@@ -9590,6 +9898,246 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     desktopSearchQuery = "";
     rerenderPreservingScroll();
   });
+
+  // ---- Kartel AI Skill Library (desktop skills tab) ----
+  document.querySelector("#skills-search-input")?.addEventListener("input", (ev) => {
+    skillsUi.query = (ev.currentTarget as HTMLInputElement).value;
+    rerenderPreservingScroll();
+  });
+  document.querySelectorAll<HTMLElement>("[data-skills-collect]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (skillsUi.collectBusy) return;
+      skillsUi.collectBusy = true;
+      render();
+      try {
+        await callCommand("collect_skills_from_groups");
+      } finally {
+        skillsUi.collectBusy = false;
+        render();
+      }
+    });
+  });
+  document.querySelectorAll<HTMLElement>("[data-skills-add]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      skillsUi.form = emptySkillsForm();
+      skillsUi.formError = null;
+      skillsUi.view = "form";
+      skillsUi.selectedId = null;
+      render();
+      document.querySelector<HTMLInputElement>("#skills-form-name")?.focus();
+    });
+  });
+  document.querySelectorAll<HTMLElement>("[data-skills-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.skillsView !== "import") return;
+      skillsUi.view = "import";
+      render();
+    });
+  });
+  document.querySelectorAll<HTMLElement>("[data-skills-open]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.skillsOpen;
+      if (!id) return;
+      skillsUi.selectedId = id;
+      skillsUi.view = "detail";
+      render();
+    });
+  });
+  document.querySelectorAll<HTMLElement>("[data-skills-back]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      skillsUi.view = "list";
+      skillsUi.selectedId = null;
+      skillsUi.formError = null;
+      render();
+    });
+  });
+  document.querySelectorAll<HTMLElement>("[data-skills-edit]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const skill = (snapshot?.skillLibrary ?? []).find((sk) => sk.id === skillsUi.selectedId);
+      if (!skill) return;
+      skillsUi.form = {
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        capability: skill.capability,
+        content: skill.content,
+        tags: skill.tags.join(", "),
+        enabled: skill.enabled,
+      };
+      skillsUi.formError = null;
+      skillsUi.view = "form";
+      render();
+      document.querySelector<HTMLInputElement>("#skills-form-name")?.focus();
+    });
+  });
+  document.querySelectorAll<HTMLElement>("[data-skills-delete]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const skill = (snapshot?.skillLibrary ?? []).find((sk) => sk.id === skillsUi.selectedId);
+      if (!skill) return;
+      await setModal({ kind: "delete-skill", skill });
+    });
+  });
+  document
+    .querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      "#skills-form-name, #skills-form-desc, #skills-form-capability, #skills-form-content, #skills-form-tags"
+    )
+    .forEach((el) => {
+      el.addEventListener("input", () => {
+        if (el.id === "skills-form-name") skillsUi.form.name = el.value;
+        else if (el.id === "skills-form-desc") skillsUi.form.description = el.value;
+        else if (el.id === "skills-form-capability") skillsUi.form.capability = el.value;
+        else if (el.id === "skills-form-content") skillsUi.form.content = el.value;
+        else skillsUi.form.tags = el.value;
+      });
+    });
+  document.querySelector("#skills-form-enabled")?.addEventListener("change", (ev) => {
+    skillsUi.form.enabled = (ev.currentTarget as HTMLInputElement).checked;
+  });
+  document.querySelector("[data-skills-cancel]")?.addEventListener("click", () => {
+    skillsUi.formError = null;
+    if (skillsUi.form.id) {
+      skillsUi.view = "detail";
+    } else {
+      skillsUi.view = "list";
+      skillsUi.selectedId = null;
+    }
+    render();
+  });
+  document.querySelector("[data-skills-save]")?.addEventListener("click", async () => {
+    const f = skillsUi.form;
+    if (!f.name.trim() || !f.content.trim()) {
+      skillsUi.formError = t("请填写技能名称与内容");
+      render();
+      return;
+    }
+    const existing = f.id
+      ? (snapshot?.skillLibrary ?? []).find((sk) => sk.id === f.id)
+      : undefined;
+    const ok = await callCommand("save_library_skill", {
+      id: f.id,
+      name: f.name.trim(),
+      description: f.description.trim(),
+      capability: f.capability.trim(),
+      content: f.content,
+      sourceProvider: existing?.sourceProvider ?? "",
+      sourceUuid: existing?.sourceUuid ?? "",
+      sourceName: existing?.sourceName ?? "",
+      sourceGroup: existing?.sourceGroup ?? "",
+      tags: f.tags
+        .split(/[,\uFF0C\u3001]/)
+        .map((x) => x.trim())
+        .filter(Boolean),
+      enabled: f.enabled,
+    });
+    if (ok) {
+      skillsUi.view = "list";
+      skillsUi.selectedId = null;
+      skillsUi.form = emptySkillsForm();
+      skillsUi.formError = null;
+      render();
+    }
+  });
+  document.querySelector("#skills-import-file")?.addEventListener("change", (ev) => {
+    const file = (ev.currentTarget as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      skillsUi.importText = typeof reader.result === "string" ? reader.result : "";
+      skillsUi.importFileName = file.name;
+      render();
+    };
+    reader.onerror = () => {
+      if (snapshot) {
+        snapshot = { ...snapshot, notice: String(reader.error ?? "read_failed") };
+      }
+      render();
+    };
+    reader.readAsText(file);
+  });
+  document.querySelector("#skills-import-text")?.addEventListener("input", (ev) => {
+    skillsUi.importText = (ev.currentTarget as HTMLTextAreaElement).value;
+  });
+  document.querySelector("[data-skills-do-import]")?.addEventListener("click", async () => {
+    const text = skillsUi.importText.trim();
+    if (!text) {
+      if (snapshot) {
+        snapshot = { ...snapshot, notice: t("请先粘贴或选择技能文件") };
+      }
+      render();
+      return;
+    }
+    skillsUi.importBusy = true;
+    render();
+    try {
+      const ok = await callCommand("import_library_skill", {
+        text,
+        sourceName: skillsUi.importFileName || "",
+      });
+      if (ok) {
+        skillsUi.importText = "";
+        skillsUi.importFileName = "";
+        skillsUi.view = "list";
+        render();
+      }
+    } finally {
+      skillsUi.importBusy = false;
+      render();
+    }
+  });
+  document.querySelector("[data-skills-install]")?.addEventListener("click", async () => {
+    const groupId = document.querySelector<HTMLSelectElement>("#skills-install-group")?.value ?? "";
+    if (!groupId) {
+      if (snapshot) snapshot = { ...snapshot, notice: t("请先选择群聊") };
+      render();
+      return;
+    }
+    if (!skillsUi.selectedId) return;
+    await callCommand("install_skill_to_group", { skillId: skillsUi.selectedId, groupId });
+  });
+  document.querySelector("[data-skills-send]")?.addEventListener("click", async () => {
+    const key = document.querySelector<HTMLSelectElement>("#skills-send-account")?.value ?? "";
+    const [providerId, uuid] = key.split("|||");
+    if (!providerId || !uuid) {
+      if (snapshot) snapshot = { ...snapshot, notice: t("请先选择账号") };
+      render();
+      return;
+    }
+    if (!skillsUi.selectedId) return;
+    await callCommand("send_skill_to_account", { skillId: skillsUi.selectedId, providerId, uuid });
+  });
+  document.querySelector("#skills-scan-account")?.addEventListener("change", (ev) => {
+    skillsUi.scanAccountKey = (ev.currentTarget as HTMLSelectElement).value;
+  });
+  document.querySelector("[data-skills-scan]")?.addEventListener("click", async () => {
+    const key =
+      skillsUi.scanAccountKey ||
+      document.querySelector<HTMLSelectElement>("#skills-scan-account")?.value ||
+      "";
+    const [providerId, uuid] = key.split("|||");
+    if (!providerId || !uuid) {
+      if (snapshot) snapshot = { ...snapshot, notice: t("请先选择账号") };
+      render();
+      return;
+    }
+    skillsUi.scanBusy = true;
+    render();
+    try {
+      const res = await invoke<{ report: SkillScanReport; snapshot: ManagerSnapshot }>(
+        "scan_account_skills",
+        { providerId, uuid }
+      );
+      snapshot = res.snapshot;
+      skillsUi.scanReport = res.report;
+      skillsUi.scanAccountName = res.report.accountName;
+      syncViewModeFromSnapshot(snapshot);
+    } catch (err) {
+      if (snapshot) snapshot = { ...snapshot, notice: String(err) };
+    } finally {
+      skillsUi.scanBusy = false;
+      render();
+    }
+  });
+
 
   document.querySelector("#desktop-quick-plus-btn")?.addEventListener("click", (ev) => {
     ev.stopPropagation();
@@ -14589,6 +15137,12 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     } else if (currentModal.kind === "delete-group") {
       await setModal({ kind: "none" });
       await callCommand("delete_group_chat", { groupId: currentModal.group.id });
+    } else if (currentModal.kind === "delete-skill") {
+      const skillId = currentModal.skill.id;
+      await setModal({ kind: "none" });
+      skillsUi.selectedId = null;
+      skillsUi.view = "list";
+      await callCommand("delete_library_skill", { id: skillId });
     } else if (currentModal.kind === "proxy-pool") {
       if (currentModal.saving) return;
       const lines = currentModal.proxiesDraft

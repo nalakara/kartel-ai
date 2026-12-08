@@ -13,12 +13,13 @@ use crate::site_adapters::{self, SiteAdaptersSnapshot};
 use crate::storage::GroupChatMessage;
 use crate::storage::GroupThreadBinding;
 use crate::storage::{
-  detect_conflicts, load_or_migrate_store, normalize_reply_sound_preset, normalize_ui_zoom_percent,
-  normalize_uuid, now_ms, save_store_atomic, AccountKey,
-  AccountRecord, AccountsStoreFile, AppSettings, AuthState, CloudSyncProvider, ConflictItem,
-  CueDirectChatRecord, CustomProviderRecord, DirectApprovalRequest, DirectChatTopic,
-  ExternalAgentKind, ExternalAgentRecord, GroupChatRecord, GroupMediaAttachment, GroupMemberRole,
-  GroupReplyStatus, GroupSharedSkill, GroupWorkflowMode, PromptTemplate, ProxyPool, QuotaDetail,
+  collect_group_skills_into_library, detect_conflicts, load_or_migrate_store,
+  normalize_reply_sound_preset, normalize_ui_zoom_percent, normalize_uuid, now_ms,
+  parse_skill_markdown, save_store_atomic, AccountKey, AccountRecord, AccountsStoreFile,
+  AppSettings, AuthState, CloudSyncProvider, ConflictItem, CueDirectChatRecord,
+  CustomProviderRecord, DirectApprovalRequest, DirectChatTopic, ExternalAgentKind,
+  ExternalAgentRecord, GroupChatRecord, GroupMediaAttachment, GroupMemberRole, GroupReplyStatus,
+  GroupSharedSkill, GroupWorkflowMode, LibrarySkill, PromptTemplate, ProxyPool, QuotaDetail,
   SubscriptionNode,
 };
 use serde::Serialize;
@@ -4339,6 +4340,39 @@ pub struct ManagerSnapshot {
   pub custom_providers: Vec<CustomProviderRecord>,
   #[serde(default)]
   pub prompt_templates: Vec<PromptTemplate>,
+  #[serde(default)]
+  pub skill_library: Vec<LibrarySkill>,
+}
+
+/// One source attempted by a skill scan for a single account.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillScanSource {
+  pub source: String,
+  pub status: String,
+  pub found: usize,
+  pub note: String,
+}
+
+/// Report returned by `scan_account_skills`: where skills were looked for
+/// for one account, and how many were found in each source.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillScanReport {
+  pub provider_id: String,
+  pub uuid: String,
+  pub account_name: String,
+  pub sources: Vec<SkillScanSource>,
+  pub total_found: usize,
+}
+
+/// Command return type for `scan_account_skills`: the scan report plus a
+/// fresh manager snapshot (the scan may have added skills to the library).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanAccountSkillsResult {
+  pub report: SkillScanReport,
+  pub snapshot: ManagerSnapshot,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -5501,6 +5535,7 @@ impl SessionManager {
       protocol_capture_enabled: locked.protocol_capture_enabled,
       custom_providers: locked.store.custom_providers.clone(),
       prompt_templates: locked.store.prompt_templates.clone(),
+      skill_library: locked.store.skill_library.clone(),
     }
   }
 
@@ -20940,6 +20975,383 @@ impl SessionManager {
       .retain(|(gid, _), _| gid != &group_id);
 
     Ok(Self::snapshot_from_locked(&locked))
+  }
+
+  // ----- Kartel AI Skill Library -----
+
+  /// Insert a new library skill or update the existing one with the same id.
+  /// A new id is generated (`lib_<unix_ms>_<n>`) when none is given.
+  #[allow(clippy::too_many_arguments)]
+  pub async fn save_library_skill(
+    &self,
+    id: Option<&str>,
+    raw_name: &str,
+    raw_description: &str,
+    raw_capability: &str,
+    raw_content: &str,
+    raw_source_provider: &str,
+    raw_source_uuid: &str,
+    raw_source_name: &str,
+    raw_source_group: &str,
+    raw_tags: Vec<String>,
+    enabled: bool,
+  ) -> Result<ManagerSnapshot, String> {
+    let name: String = raw_name.trim().chars().take(80).collect();
+    if name.is_empty() {
+      return Err("Skill name is required".to_string());
+    }
+    let content: String = raw_content.trim().chars().take(8000).collect();
+    if content.is_empty() {
+      return Err("Skill content is required".to_string());
+    }
+    if raw_content.trim().chars().count() > 8000 {
+      return Err("Skill content is longer than 8000 characters".to_string());
+    }
+    let description: String = raw_description.trim().chars().take(300).collect();
+    let capability: String = raw_capability.trim().chars().take(300).collect();
+    let mut tags: Vec<String> = raw_tags
+      .into_iter()
+      .map(|t| t.trim().chars().take(30).collect::<String>())
+      .filter(|t| !t.is_empty())
+      .collect();
+    tags.truncate(10);
+    let now = now_ms() as i64;
+    let clean_id = id.map(str::trim).filter(|s| !s.is_empty());
+
+    let mut locked = self.inner.lock().await;
+    if let Some(target_id) = clean_id {
+      if let Some(existing) = locked
+        .store
+        .skill_library
+        .iter_mut()
+        .find(|s| s.id == target_id)
+      {
+        existing.name = name;
+        existing.description = description;
+        existing.capability = capability;
+        existing.content = content;
+        existing.source_provider = raw_source_provider.trim().to_string();
+        existing.source_uuid = raw_source_uuid.trim().to_string();
+        existing.source_name = raw_source_name.trim().to_string();
+        existing.source_group = raw_source_group.trim().to_string();
+        existing.tags = tags;
+        existing.enabled = enabled;
+        existing.updated_at = now;
+      } else {
+        locked.store.skill_library.push(LibrarySkill {
+          id: target_id.to_string(),
+          name,
+          description,
+          capability,
+          content,
+          source_provider: raw_source_provider.trim().to_string(),
+          source_uuid: raw_source_uuid.trim().to_string(),
+          source_name: raw_source_name.trim().to_string(),
+          source_group: raw_source_group.trim().to_string(),
+          tags,
+          enabled,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+    } else {
+      let mut n = locked.store.skill_library.len();
+      let new_id = loop {
+        let candidate = format!("lib_{now}_{n}");
+        if !locked.store.skill_library.iter().any(|s| s.id == candidate) {
+          break candidate;
+        }
+        n += 1;
+      };
+      locked.store.skill_library.push(LibrarySkill {
+        id: new_id,
+        name,
+        description,
+        capability,
+        content,
+        source_provider: raw_source_provider.trim().to_string(),
+        source_uuid: raw_source_uuid.trim().to_string(),
+        source_name: raw_source_name.trim().to_string(),
+        source_group: raw_source_group.trim().to_string(),
+        tags,
+        enabled,
+        created_at: now,
+        updated_at: now,
+      });
+    }
+    save_store_atomic(&locked.store_path, &locked.store)?;
+    self.mark_store_dirty();
+    Ok(Self::snapshot_from_locked(&locked))
+  }
+
+  pub async fn delete_library_skill(&self, id: &str) -> Result<ManagerSnapshot, String> {
+    let clean_id = id.trim();
+    let mut locked = self.inner.lock().await;
+    let pos = locked
+      .store
+      .skill_library
+      .iter()
+      .position(|s| s.id == clean_id)
+      .ok_or_else(|| "Skill not found in the library".to_string())?;
+    locked.store.skill_library.remove(pos);
+    save_store_atomic(&locked.store_path, &locked.store)?;
+    self.mark_store_dirty();
+    Ok(Self::snapshot_from_locked(&locked))
+  }
+
+  /// Parse a SKILL.md document and save it as a new library skill.
+  pub async fn import_library_skill(
+    &self,
+    text: &str,
+    source_name: &str,
+  ) -> Result<ManagerSnapshot, String> {
+    let (name, description, body) = parse_skill_markdown(text)?;
+    self
+      .save_library_skill(
+        None,
+        &name,
+        &description,
+        "",
+        &body,
+        "",
+        "",
+        source_name,
+        "",
+        Vec::new(),
+        true,
+      )
+      .await
+  }
+
+  /// Copy every group chat's shared skills into the library (dedup by
+  /// `lib_<group_skill_id>`). The added/skipped counts are reported through
+  /// the snapshot notice.
+  pub async fn collect_skills_from_groups(&self) -> Result<ManagerSnapshot, String> {
+    let mut locked = self.inner.lock().await;
+    let (added, skipped, stopped_by_cap) = collect_group_skills_into_library(
+      &mut locked.store.skill_library,
+      locked.store.group_chats.iter(),
+    );
+    if added > 0 {
+      save_store_atomic(&locked.store_path, &locked.store)?;
+      self.mark_store_dirty();
+    }
+    let mut notice = format!(
+      "Collected {added} skills from groups ({skipped} duplicates skipped)"
+    );
+    if stopped_by_cap {
+      notice.push_str(". Library cap of 500 reached.");
+    }
+    locked.notice = Some(notice);
+    Ok(Self::snapshot_from_locked(&locked))
+  }
+
+  /// Install a library skill into a group chat as a shared skill. The
+  /// write goes through `update_group_knowledge`, the same path the group
+  /// knowledge editor uses, so prompt injection and fingerprinting stay
+  /// consistent.
+  pub async fn install_skill_to_group(
+    &self,
+    skill_id: &str,
+    group_id: &str,
+  ) -> Result<ManagerSnapshot, String> {
+    let clean_skill_id = skill_id.trim();
+    let clean_group_id = group_id.trim();
+    let (skill, shared_context, mut skills, member_roles) = {
+      let locked = self.inner.lock().await;
+      let skill = locked
+        .store
+        .skill_library
+        .iter()
+        .find(|s| s.id == clean_skill_id)
+        .cloned()
+        .ok_or_else(|| "Skill not found in the library".to_string())?;
+      let group = locked
+        .store
+        .group_chats
+        .iter()
+        .find(|g| g.id == clean_group_id)
+        .ok_or_else(|| "Group not found".to_string())?;
+      if group.shared_skills.len() >= 30 {
+        return Err("This group already has 30 shared skills".to_string());
+      }
+      if skill.content.chars().count() > 2000 {
+        return Err(
+          "Skill content is longer than 2000 characters and cannot be installed into a group"
+            .to_string(),
+        );
+      }
+      (
+        skill,
+        group.shared_context.clone(),
+        group.shared_skills.clone(),
+        group.member_roles.clone(),
+      )
+    };
+    skills.push(GroupSharedSkill {
+      id: skill.id.clone(),
+      name: skill.name.trim().chars().take(40).collect(),
+      description: skill.description.trim().chars().take(120).collect(),
+      content: skill.content.clone(),
+      enabled: true,
+    });
+    self
+      .update_group_knowledge(
+        clean_group_id.to_string(),
+        shared_context,
+        skills,
+        member_roles,
+      )
+      .await
+  }
+
+  /// Send a library skill's content as a chat message to one account,
+  /// reusing the existing 1:1 direct-message path (`send_direct_message`).
+  /// That path only supports protocol accounts (cue, hark, muse, xiaodou,
+  /// dot) and external API/CLI agents; any other provider reports as
+  /// not supported instead of faking a send.
+  pub async fn send_skill_to_account(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    skill_id: &str,
+    raw_provider: &str,
+    raw_uuid: &str,
+  ) -> Result<ManagerSnapshot, String> {
+    let provider_id =
+      ProviderId::parse(raw_provider).ok_or_else(|| "Account not found".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Account not found".to_string())?;
+    let key = AccountKey {
+      provider_id: provider_id.clone(),
+      uuid: uuid.clone(),
+    };
+    let content = {
+      let locked = self.inner.lock().await;
+      let skill = locked
+        .store
+        .skill_library
+        .iter()
+        .find(|s| s.id == skill_id.trim())
+        .ok_or_else(|| "Skill not found in the library".to_string())?;
+      let content = skill.content.clone();
+      let account = locked
+        .store
+        .accounts
+        .iter()
+        .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid);
+      let external = locked
+        .store
+        .external_agents
+        .iter()
+        .find(|e| e.account_key() == key);
+      match (account, external) {
+        (None, None) => return Err("Account not found".to_string()),
+        (Some(acc), _) if acc.auth_state != AuthState::Authenticated => {
+          return Err("Please complete login authorization for this account first".to_string());
+        }
+        _ => {}
+      }
+      content
+    };
+    if !provider_id.is_cue()
+      && !provider_id.is_hark()
+      && !provider_id.is_muse()
+      && !provider_id.is_xiaodou()
+      && !provider_id.is_dot()
+      && !provider_id.is_external()
+    {
+      return Err("Sending a skill directly to this account is not supported yet".to_string());
+    }
+    self
+      .send_direct_message(app, provider_id.as_str(), &uuid, &content, None)
+      .await
+  }
+
+  /// Look for skills belonging to one account. Sources are attempted in
+  /// order: group skills (groups this account belongs to, collected into
+  /// the library), provider inventory (no provider exposes one), and local
+  /// files (not scanned; they are imported from the Skill Library menu).
+  /// Nothing is invented and the model is never asked.
+  pub async fn scan_account_skills(
+    &self,
+    raw_provider: &str,
+    raw_uuid: &str,
+  ) -> Result<ScanAccountSkillsResult, String> {
+    let provider_id =
+      ProviderId::parse(raw_provider).ok_or_else(|| "Account not found".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Account not found".to_string())?;
+    let key = AccountKey {
+      provider_id: provider_id.clone(),
+      uuid: uuid.clone(),
+    };
+    let mut locked = self.inner.lock().await;
+    let account_name = match locked
+      .store
+      .accounts
+      .iter()
+      .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
+    {
+      Some(acc) => acc.alias.clone(),
+      None => match locked
+        .store
+        .external_agents
+        .iter()
+        .find(|e| e.account_key() == key)
+      {
+        Some(ext) => ext.name.clone(),
+        None => return Err("Account not found".to_string()),
+      },
+    };
+
+    let member_groups: Vec<&GroupChatRecord> = locked
+      .store
+      .group_chats
+      .iter()
+      .filter(|g| g.members.contains(&key))
+      .collect();
+    let group_count = member_groups.len();
+    let (added, skipped, _) = collect_group_skills_into_library(
+      &mut locked.store.skill_library,
+      member_groups.into_iter(),
+    );
+    let total_found = added;
+    let group_source = SkillScanSource {
+      source: "group_skills".to_string(),
+      status: "ok".to_string(),
+      found: added,
+      note: if group_count == 0 {
+        "This account is not a member of any group.".to_string()
+      } else {
+        format!("Collected {added} skills from {group_count} groups ({skipped} duplicates skipped).")
+      },
+    };
+    if added > 0 {
+      save_store_atomic(&locked.store_path, &locked.store)?;
+      self.mark_store_dirty();
+    }
+    let report = SkillScanReport {
+      provider_id: provider_id.as_str().to_string(),
+      uuid: uuid.clone(),
+      account_name,
+      sources: vec![
+        group_source,
+        SkillScanSource {
+          source: "provider_inventory".to_string(),
+          status: "unavailable".to_string(),
+          found: 0,
+          note: "No provider exposes an installed-skill inventory, so nothing could be read directly from this account.".to_string(),
+        },
+        SkillScanSource {
+          source: "local_files".to_string(),
+          status: "not_attempted".to_string(),
+          found: 0,
+          note: "Local skill files are imported from the Skill Library menu, not by scanning."
+            .to_string(),
+        },
+      ],
+      total_found,
+    };
+    let snapshot = Self::snapshot_from_locked(&locked);
+    Ok(ScanAccountSkillsResult { report, snapshot })
   }
 
   pub async fn append_group_shared_context(

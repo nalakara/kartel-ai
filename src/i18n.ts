@@ -214,6 +214,17 @@ const BACKEND_EXACT_EN: Readonly<Record<string, string>> = {
   "仅账号管理页可以保存云端同步配置": "Only Account Manager can save cloud sync config",
   "仅账号管理页可以测试云端连接": "Only Account Manager can test cloud connection",
   "仅账号管理页可以推送云端同步": "Only Account Manager can push cloud sync",
+  "Skill not found in the library": "Skill not found in the library",
+  "Group not found": "Group not found",
+  "This group already has 30 shared skills": "This group already has 30 shared skills",
+  "Skill content is longer than 2000 characters and cannot be installed into a group": "Skill content is longer than 2000 characters and cannot be installed into a group",
+  "Skill name and content are required": "Skill name and content are required",
+  "Skill content is longer than 8000 characters": "Skill content is longer than 8000 characters",
+  "Account not found": "Account not found",
+  "Sending a skill directly to this account is not supported yet": "Sending a skill directly to this account is not supported yet",
+  "Skill name is required": "Skill name is required",
+  "Skill content is required": "Skill content is required",
+  "Please complete login authorization for this account first": "Please complete login authorization for this account first",
 };
 
 
@@ -360,6 +371,17 @@ const BACKEND_EXACT_ID: Readonly<Record<string, string>> = {
   "仅账号管理页可以保存云端同步配置": "Hanya halaman Pengelola Akun yang bisa menyimpan konfigurasi sinkronisasi cloud",
   "仅账号管理页可以测试云端连接": "Hanya halaman Pengelola Akun yang bisa menguji koneksi cloud",
   "仅账号管理页可以推送云端同步": "Hanya halaman Pengelola Akun yang bisa mendorong sinkronisasi cloud",
+  "Skill not found in the library": "Skill tidak ditemukan di pustaka",
+  "Group not found": "Grup tidak ditemukan",
+  "This group already has 30 shared skills": "Grup ini sudah memiliki 30 skill bersama",
+  "Skill content is longer than 2000 characters and cannot be installed into a group": "Isi skill lebih dari 2000 karakter dan tidak dapat dipasang ke grup",
+  "Skill name and content are required": "Nama dan isi skill wajib diisi",
+  "Skill content is longer than 8000 characters": "Isi skill lebih dari 8000 karakter",
+  "Account not found": "Akun tidak ditemukan",
+  "Sending a skill directly to this account is not supported yet": "Mengirim skill langsung ke akun ini belum didukung",
+  "Skill name is required": "Nama skill wajib diisi",
+  "Skill content is required": "Isi skill wajib diisi",
+  "Please complete login authorization for this account first": "Selesaikan login/otorisasi akun ini terlebih dahulu",
 };
 
 const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[]) => string]> = [
@@ -455,10 +477,21 @@ export function tBackend(source: string): string {
   // Backend (Rust) messages arrive in Chinese. In Indonesian, an exact
   // dictionary hit wins; otherwise the English exact/pattern fallback
   // applies, so the user sees English rather than untranslated Chinese.
-  if (!source || !CJK_RE.test(source)) {
+  if (!source) {
     return source;
   }
   const trimmed = source.trim();
+  // Verbatim English Rust errors (e.g. skill-library errors) carry no CJK
+  // characters, so they must be looked up before the CJK gate below.
+  if (language === "id" && Object.hasOwn(BACKEND_EXACT_ID, trimmed)) {
+    return BACKEND_EXACT_ID[trimmed];
+  }
+  if (Object.hasOwn(BACKEND_EXACT_EN, trimmed)) {
+    return BACKEND_EXACT_EN[trimmed];
+  }
+  if (!CJK_RE.test(source)) {
+    return source;
+  }
   const dict = translations[language];
   if (Object.hasOwn(dict, trimmed)) {
     return dict[trimmed];

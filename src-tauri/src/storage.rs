@@ -410,6 +410,41 @@ pub struct GroupSharedSkill {
   pub enabled: bool,
 }
 
+/// A skill kept in the Kartel AI Skill Library (stored in `accounts.json`).
+/// Library skills are the durable, shareable form of a skill: they can be
+/// collected from group chats, imported from a SKILL.md file, installed into
+/// a group (as a `GroupSharedSkill`), or sent to a single account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibrarySkill {
+  #[serde(default)]
+  pub id: String,
+  #[serde(default)]
+  pub name: String,
+  #[serde(default)]
+  pub description: String,
+  #[serde(default)]
+  pub capability: String,
+  #[serde(default)]
+  pub content: String,
+  #[serde(default)]
+  pub source_provider: String,
+  #[serde(default)]
+  pub source_uuid: String,
+  #[serde(default)]
+  pub source_name: String,
+  #[serde(default)]
+  pub source_group: String,
+  #[serde(default)]
+  pub tags: Vec<String>,
+  #[serde(default = "default_true")]
+  pub enabled: bool,
+  #[serde(default)]
+  pub created_at: i64,
+  #[serde(default)]
+  pub updated_at: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupMemberRole {
@@ -684,6 +719,8 @@ pub struct AccountsStoreFile {
   #[serde(default = "default_prompt_templates")]
   pub prompt_templates: Vec<PromptTemplate>,
   #[serde(default)]
+  pub skill_library: Vec<LibrarySkill>,
+  #[serde(default)]
   pub settings: AppSettings,
 }
 
@@ -700,6 +737,7 @@ impl Default for AccountsStoreFile {
       proxy_pools: Vec::new(),
       custom_providers: Vec::new(),
       prompt_templates: default_prompt_templates(),
+      skill_library: Vec::new(),
       settings: AppSettings::default(),
     }
   }
@@ -716,6 +754,137 @@ pub fn now_ms() -> u64 {
     .duration_since(UNIX_EPOCH)
     .map(|d| d.as_millis() as u64)
     .unwrap_or(0)
+}
+
+/// Maximum number of skills the library holds in total.
+pub const MAX_LIBRARY_SKILLS: usize = 500;
+
+/// Parse a SKILL.md-style document into `(name, description, body)`.
+///
+/// Accepts an optional YAML frontmatter block (`name:` / `description:` keys)
+/// and a leading `# Title` heading. The body is everything after the
+/// frontmatter and the title line. Returns an error when the name or the
+/// body is empty after trimming.
+pub fn parse_skill_markdown(text: &str) -> Result<(String, String, String), String> {
+  fn strip_quotes(value: &str) -> String {
+    let value = value.trim();
+    if value.len() >= 2 {
+      let first = value.as_bytes()[0];
+      let last = value.as_bytes()[value.len() - 1];
+      if (first == b'"' && last == b'"') || (first == b'\'' && last == b'\'') {
+        return value[1..value.len() - 1].trim().to_string();
+      }
+    }
+    value.to_string()
+  }
+
+  let lines: Vec<&str> = text.lines().collect();
+  let mut name = String::new();
+  let mut description = String::new();
+  let mut idx = 0usize;
+
+  while idx < lines.len() && lines[idx].trim().is_empty() {
+    idx += 1;
+  }
+
+  // Optional YAML frontmatter delimited by `---` lines.
+  if idx < lines.len() && lines[idx].trim() == "---" {
+    let mut end: Option<usize> = None;
+    let mut j = idx + 1;
+    while j < lines.len() {
+      if lines[j].trim() == "---" {
+        end = Some(j);
+        break;
+      }
+      j += 1;
+    }
+    if let Some(end) = end {
+      for line in &lines[idx + 1..end] {
+        if let Some((key, value)) = line.split_once(':') {
+          match key.trim().to_ascii_lowercase().as_str() {
+            "name" if name.is_empty() => name = strip_quotes(value),
+            "description" if description.is_empty() => description = strip_quotes(value),
+            _ => {}
+          }
+        }
+      }
+      idx = end + 1;
+    }
+  }
+
+  // Leading `# Title` heading (single `#` only, not `##`).
+  while idx < lines.len() && lines[idx].trim().is_empty() {
+    idx += 1;
+  }
+  if idx < lines.len() {
+    let line = lines[idx].trim();
+    if let Some(title) = line.strip_prefix("# ") {
+      if name.is_empty() {
+        name = title.trim().to_string();
+      }
+      idx += 1;
+    } else if line == "#" {
+      idx += 1;
+    }
+  }
+
+  let body = lines[idx..].join("\n").trim().to_string();
+  if name.trim().is_empty() || body.is_empty() {
+    return Err("Skill name and content are required".to_string());
+  }
+  Ok((
+    name.trim().to_string(),
+    description.trim().to_string(),
+    body,
+  ))
+}
+
+/// Copy shared skills from the given groups into the library, skipping
+/// skills the library already holds (library id `lib_<group_skill_id>`,
+/// first wins). Group skills have no single source account, so the
+/// source account fields stay empty and only `source_group` is set.
+/// Stops once the library reaches `MAX_LIBRARY_SKILLS`.
+///
+/// Returns `(added, skipped_duplicates, stopped_by_cap)`.
+pub fn collect_group_skills_into_library<'a>(
+  library: &mut Vec<LibrarySkill>,
+  groups: impl Iterator<Item = &'a GroupChatRecord>,
+) -> (usize, usize, bool) {
+  let mut added = 0usize;
+  let mut skipped = 0usize;
+  let mut stopped_by_cap = false;
+  let now = now_ms() as i64;
+  'outer: for group in groups {
+    for skill in &group.shared_skills {
+      if library.len() >= MAX_LIBRARY_SKILLS {
+        stopped_by_cap = true;
+        break 'outer;
+      }
+      let lib_id = format!("lib_{}", skill.id);
+      if library.iter().any(|s| s.id == lib_id) {
+        skipped += 1;
+        continue;
+      }
+      library.push(LibrarySkill {
+        id: lib_id,
+        name: skill.name.trim().chars().take(80).collect(),
+        description: skill.description.trim().chars().take(300).collect(),
+        capability: String::new(),
+        content: skill.content.trim().chars().take(8000).collect(),
+        source_provider: String::new(),
+        source_uuid: String::new(),
+        source_name: String::new(),
+        // Group skills have no single source account; the group is the source.
+        source_group: group.id.clone(),
+        tags: Vec::new(),
+        enabled: skill.enabled,
+        created_at: now,
+        updated_at: now,
+      });
+      added += 1;
+    }
+  }
+  (added, skipped, stopped_by_cap)
 }
 
 pub fn normalize_uuid(raw: &str) -> Option<String> {
@@ -1849,6 +2018,151 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
     .and_then(|v| serde_json::from_value::<Vec<ProxyPool>>(v.clone()).ok())
     .unwrap_or_default();
 
+  // Skill library: lenient parsing, accepts `skillLibrary` and `skill_library`.
+  // Invalid entries are dropped, over-long fields are truncated, duplicate
+  // ids are dropped (first wins); any fix marks the store dirty so it is
+  // rewritten on load.
+  let mut skill_library: Vec<LibrarySkill> = Vec::new();
+  {
+    let mut seen_library_ids: HashSet<String> = HashSet::new();
+    if let Some(arr) = root
+      .get("skillLibrary")
+      .or_else(|| root.get("skill_library"))
+      .and_then(|v| v.as_array())
+    {
+      for val in arr {
+        if skill_library.len() >= MAX_LIBRARY_SKILLS {
+          dirty = true;
+          break;
+        }
+        let Some(sk_obj) = val.as_object() else {
+          dirty = true;
+          continue;
+        };
+        let raw_id = sk_obj
+          .get("id")
+          .and_then(|v| v.as_str())
+          .map(str::trim)
+          .filter(|s| !s.is_empty());
+        let Some(sk_id) = raw_id.map(ToString::to_string) else {
+          dirty = true;
+          continue;
+        };
+        if !seen_library_ids.insert(sk_id.clone()) {
+          dirty = true;
+          continue;
+        }
+        let raw_name = sk_obj
+          .get("name")
+          .and_then(|v| v.as_str())
+          .map(str::trim)
+          .unwrap_or("");
+        let raw_content = sk_obj
+          .get("content")
+          .and_then(|v| v.as_str())
+          .map(str::trim)
+          .unwrap_or("");
+        if raw_name.is_empty() || raw_content.is_empty() {
+          dirty = true;
+          continue;
+        }
+        if raw_name.chars().count() > 80 || raw_content.chars().count() > 8000 {
+          dirty = true;
+        }
+        let name: String = raw_name.chars().take(80).collect();
+        let content: String = raw_content.chars().take(8000).collect();
+        let raw_description = sk_obj
+          .get("description")
+          .and_then(|v| v.as_str())
+          .map(str::trim)
+          .unwrap_or("");
+        let raw_capability = sk_obj
+          .get("capability")
+          .and_then(|v| v.as_str())
+          .map(str::trim)
+          .unwrap_or("");
+        if raw_description.chars().count() > 300 || raw_capability.chars().count() > 300 {
+          dirty = true;
+        }
+        let description: String = raw_description.chars().take(300).collect();
+        let capability: String = raw_capability.chars().take(300).collect();
+        let mut tags: Vec<String> = sk_obj
+          .get("tags")
+          .and_then(|v| v.as_array())
+          .map(|tag_arr| {
+            tag_arr
+              .iter()
+              .filter_map(|v| v.as_str())
+              .map(|s| s.trim().chars().take(30).collect::<String>())
+              .filter(|s| !s.is_empty())
+              .collect::<Vec<_>>()
+          })
+          .unwrap_or_default();
+        if tags.len() > 10 {
+          dirty = true;
+          tags.truncate(10);
+        }
+        let enabled = sk_obj
+          .get("enabled")
+          .and_then(|v| v.as_bool())
+          .unwrap_or(true);
+        let created_at = sk_obj
+          .get("createdAt")
+          .or_else(|| sk_obj.get("created_at"))
+          .or_else(|| sk_obj.get("createdAtMs"))
+          .or_else(|| sk_obj.get("created_at_ms"))
+          .and_then(|v| v.as_i64())
+          .unwrap_or(0);
+        let updated_at = sk_obj
+          .get("updatedAt")
+          .or_else(|| sk_obj.get("updated_at"))
+          .or_else(|| sk_obj.get("updatedAtMs"))
+          .or_else(|| sk_obj.get("updated_at_ms"))
+          .and_then(|v| v.as_i64())
+          .unwrap_or(0);
+        skill_library.push(LibrarySkill {
+          id: sk_id,
+          name,
+          description,
+          capability,
+          content,
+          source_provider: sk_obj
+            .get("sourceProvider")
+            .or_else(|| sk_obj.get("source_provider"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string(),
+          source_uuid: sk_obj
+            .get("sourceUuid")
+            .or_else(|| sk_obj.get("source_uuid"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string(),
+          source_name: sk_obj
+            .get("sourceName")
+            .or_else(|| sk_obj.get("source_name"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string(),
+          source_group: sk_obj
+            .get("sourceGroup")
+            .or_else(|| sk_obj.get("source_group"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string(),
+          tags,
+          enabled,
+          created_at,
+          updated_at,
+        });
+      }
+    }
+  }
+
   let prompt_templates = root
     .get("promptTemplates")
     .or_else(|| root.get("prompt_templates"))
@@ -1867,6 +2181,7 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
       proxy_pools,
       custom_providers,
       prompt_templates,
+      skill_library,
       settings,
     },
     dirty,
@@ -2498,5 +2813,193 @@ mod tests {
     });
     let (migrated_high, _) = migrate_from_value(zoom_high).expect("migrate high zoom");
     assert_eq!(migrated_high.settings.ui_zoom_percent, 150);
+  }
+
+  #[test]
+  fn parse_skill_markdown_frontmatter_heading_and_body() {
+    let text = "---\nname: Web Researcher\ndescription: Searches the web and summarizes findings.\n---\n\n# Web Researcher\n\nUse search tools to answer questions.\nKeep answers short.\n";
+    let (name, description, body) =
+      super::parse_skill_markdown(text).expect("frontmatter skill should parse");
+    assert_eq!(name, "Web Researcher");
+    assert_eq!(description, "Searches the web and summarizes findings.");
+    assert_eq!(
+      body,
+      "Use search tools to answer questions.\nKeep answers short."
+    );
+  }
+
+  #[test]
+  fn parse_skill_markdown_heading_only_and_plain_body() {
+    let (name, description, body) = super::parse_skill_markdown(
+      "# Note Taker\n\nCapture every decision in one line.\n",
+    )
+    .expect("heading-only skill should parse");
+    assert_eq!(name, "Note Taker");
+    assert_eq!(description, "");
+    assert_eq!(body, "Capture every decision in one line.");
+
+    // Plain text with neither frontmatter nor a heading has no name.
+    assert_eq!(
+      super::parse_skill_markdown("Plain Skill\n\nBody without a heading.\n").unwrap_err(),
+      "Skill name and content are required"
+    );
+  }
+
+  #[test]
+  fn parse_skill_markdown_missing_name_or_body_errors() {
+    assert_eq!(
+      super::parse_skill_markdown("Just a body, no name at all\n").unwrap_err(),
+      "Skill name and content are required"
+    );
+    assert_eq!(
+      super::parse_skill_markdown("# Empty Body\n").unwrap_err(),
+      "Skill name and content are required"
+    );
+    assert_eq!(
+      super::parse_skill_markdown("").unwrap_err(),
+      "Skill name and content are required"
+    );
+    // Frontmatter name with an empty body still errors.
+    assert_eq!(
+      super::parse_skill_markdown("---\nname: Only Name\n---\n").unwrap_err(),
+      "Skill name and content are required"
+    );
+  }
+
+  #[test]
+  fn migrate_skill_library_truncates_drops_invalid_and_dedups() {
+    let long_content = "x".repeat(8001);
+    let raw = json!({
+      "version": 2,
+      "accounts": [],
+      "skillLibrary": [
+        {
+          "id": "lib-1",
+          "name": "  First Skill  ",
+          "description": "d",
+          "capability": "c",
+          "content": long_content,
+          "tags": ["a", "b"],
+          "enabled": true,
+          "createdAt": 100,
+          "updatedAt": 200
+        },
+        {
+          "id": "lib-1",
+          "name": "Duplicate Id",
+          "content": "second copy"
+        },
+        {
+          "id": "lib-2",
+          "name": "",
+          "content": "no name, dropped"
+        },
+        {
+          "id": "lib-3",
+          "name": "No Content",
+          "content": "   "
+        },
+        {
+          "id": "lib-4",
+          "name": "Snake Keys",
+          "description": "ok",
+          "content": "kept"
+        }
+      ],
+      "skill_library": []
+    });
+    let (store, dirty) = migrate_from_value(raw).expect("migrate skillLibrary should succeed");
+    assert!(dirty);
+    assert_eq!(store.skill_library.len(), 2);
+    assert_eq!(store.skill_library[0].id, "lib-1");
+    assert_eq!(store.skill_library[0].name, "First Skill");
+    assert_eq!(store.skill_library[0].content.chars().count(), 8000);
+    assert_eq!(store.skill_library[0].created_at, 100);
+    assert_eq!(store.skill_library[0].updated_at, 200);
+    assert_eq!(store.skill_library[1].id, "lib-4");
+    assert_eq!(store.skill_library[1].name, "Snake Keys");
+  }
+
+  #[test]
+  fn migrate_skill_library_accepts_snake_case_key() {
+    let raw = json!({
+      "version": 2,
+      "accounts": [],
+      "skill_library": [
+        { "id": "lib-s", "name": "Snake", "content": "body" }
+      ]
+    });
+    let (store, _) = migrate_from_value(raw).expect("snake_case skill_library should parse");
+    assert_eq!(store.skill_library.len(), 1);
+    assert_eq!(store.skill_library[0].name, "Snake");
+    assert!(store.skill_library[0].enabled);
+  }
+
+  #[test]
+  fn collect_group_skills_dedups_by_library_id() {
+    use super::{
+      collect_group_skills_into_library, GroupChatRecord, GroupSharedSkill, GroupWorkflowMode,
+      LibrarySkill,
+    };
+
+    let group = GroupChatRecord {
+      id: "g1".to_string(),
+      name: "Group One".to_string(),
+      members: Vec::new(),
+      created_at_ms: 0,
+      messages: Vec::new(),
+      shared_context: String::new(),
+      shared_skills: vec![
+        GroupSharedSkill {
+          id: "sk1".to_string(),
+          name: "Checker".to_string(),
+          description: "Checks things".to_string(),
+          content: "Check before answering.".to_string(),
+          enabled: true,
+        },
+        GroupSharedSkill {
+          id: "sk2".to_string(),
+          name: "Summarizer".to_string(),
+          description: String::new(),
+          content: "Summarize briefly.".to_string(),
+          enabled: false,
+        },
+      ],
+      member_roles: Vec::new(),
+      workflow_mode: GroupWorkflowMode::default(),
+      max_relay_hops: 2,
+      thread_bindings: Vec::new(),
+    };
+    let mut library = vec![LibrarySkill {
+      id: "lib_sk1".to_string(),
+      name: "Checker".to_string(),
+      description: String::new(),
+      capability: String::new(),
+      content: "Check before answering.".to_string(),
+      source_provider: String::new(),
+      source_uuid: String::new(),
+      source_name: String::new(),
+      source_group: "g1".to_string(),
+      tags: Vec::new(),
+      enabled: true,
+      created_at: 0,
+      updated_at: 0,
+    }];
+    let (added, skipped, capped) =
+      collect_group_skills_into_library(&mut library, [&group].into_iter());
+    assert_eq!(added, 1);
+    assert_eq!(skipped, 1);
+    assert!(!capped);
+    assert_eq!(library.len(), 2);
+    let collected = library.iter().find(|s| s.id == "lib_sk2").expect("sk2 collected");
+    assert_eq!(collected.source_group, "g1");
+    assert_eq!(collected.source_provider, "");
+    assert!(!collected.enabled);
+
+    // Second pass collects nothing: everything is a duplicate now.
+    let (added_again, skipped_again, _) =
+      collect_group_skills_into_library(&mut library, [&group].into_iter());
+    assert_eq!(added_again, 0);
+    assert_eq!(skipped_again, 2);
   }
 }

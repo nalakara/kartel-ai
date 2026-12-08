@@ -17,7 +17,8 @@ mod updater;
 
 use platform::ProxyTestResult;
 use session_manager::{
-  ImportSyncBundleResponse, ManagerSnapshot, ScanQrResult, SessionManager, APP_TITLE,
+  ImportSyncBundleResponse, ManagerSnapshot, ScanAccountSkillsResult, ScanQrResult,
+  SessionManager, APP_TITLE,
 };
 use site_adapters::SiteAdaptersSnapshot;
 use storage::{
@@ -1073,6 +1074,135 @@ async fn delete_prompt_template(
   mgr.delete_prompt_template(&app, &id).await
 }
 
+// ----- Kartel AI Skill Library -----
+
+#[tauri::command]
+async fn list_skills(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can view the skill library".to_string());
+  }
+  Ok(mgr.get_snapshot().await)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn save_library_skill(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  id: Option<String>,
+  name: String,
+  description: String,
+  capability: String,
+  content: String,
+  source_provider: String,
+  source_uuid: String,
+  source_name: String,
+  source_group: String,
+  tags: Vec<String>,
+  enabled: bool,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can save library skills".to_string());
+  }
+  mgr
+    .save_library_skill(
+      id.as_deref(),
+      &name,
+      &description,
+      &capability,
+      &content,
+      &source_provider,
+      &source_uuid,
+      &source_name,
+      &source_group,
+      tags,
+      enabled,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn delete_library_skill(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can delete library skills".to_string());
+  }
+  mgr.delete_library_skill(&id).await
+}
+
+#[tauri::command]
+async fn import_library_skill(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  text: String,
+  source_name: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can import library skills".to_string());
+  }
+  mgr.import_library_skill(&text, &source_name).await
+}
+
+#[tauri::command]
+async fn collect_skills_from_groups(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can collect skills from groups".to_string());
+  }
+  mgr.collect_skills_from_groups().await
+}
+
+#[tauri::command]
+async fn install_skill_to_group(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  skill_id: String,
+  group_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can install skills into groups".to_string());
+  }
+  mgr.install_skill_to_group(&skill_id, &group_id).await
+}
+
+#[tauri::command]
+async fn send_skill_to_account(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  skill_id: String,
+  provider_id: String,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can send skills to accounts".to_string());
+  }
+  mgr
+    .send_skill_to_account(&app, &skill_id, &provider_id, &uuid)
+    .await
+}
+
+#[tauri::command]
+async fn scan_account_skills(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+) -> Result<ScanAccountSkillsResult, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can scan account skills".to_string());
+  }
+  mgr.scan_account_skills(&provider_id, &uuid).await
+}
+
 #[tauri::command]
 async fn add_custom_provider(
   app: AppHandle,
@@ -1804,24 +1934,24 @@ fn resolve_default_app_data_dir() -> Option<std::path::PathBuf> {
       std::path::PathBuf::from(home)
         .join("Library")
         .join("Application Support")
-        .join("com.ldjx.accountmanager")
+        .join("com.nalakara.kartel-ai")
     });
   }
   #[cfg(windows)]
   {
     return std::env::var_os("APPDATA")
-      .map(|appdata| std::path::PathBuf::from(appdata).join("com.ldjx.accountmanager"));
+      .map(|appdata| std::path::PathBuf::from(appdata).join("com.nalakara.kartel-ai"));
   }
   #[cfg(all(not(target_os = "macos"), not(windows)))]
   {
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
-      return Some(std::path::PathBuf::from(xdg).join("com.ldjx.accountmanager"));
+      return Some(std::path::PathBuf::from(xdg).join("com.nalakara.kartel-ai"));
     }
     std::env::var_os("HOME").map(|home| {
       std::path::PathBuf::from(home)
         .join(".local")
         .join("share")
-        .join("com.ldjx.accountmanager")
+        .join("com.nalakara.kartel-ai")
     })
   }
 }
@@ -2126,6 +2256,14 @@ pub fn run() {
       delete_direct_chat_topic,
       save_prompt_template,
       delete_prompt_template,
+      list_skills,
+      save_library_skill,
+      delete_library_skill,
+      import_library_skill,
+      collect_skills_from_groups,
+      install_skill_to_group,
+      send_skill_to_account,
+      scan_account_skills,
       add_custom_provider,
       delete_custom_provider,
       update_webdav_auto_sync,

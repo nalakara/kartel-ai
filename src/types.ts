@@ -216,6 +216,37 @@ export interface GroupSharedSkill {
   enabled: boolean;
 }
 
+export interface LibrarySkill {
+  id: string;
+  name: string;
+  description: string;
+  capability: string;
+  content: string;
+  sourceProvider: string;
+  sourceUuid: string;
+  sourceName: string;
+  sourceGroup: string;
+  tags: string[];
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SkillScanSource {
+  source: string;
+  status: string;
+  found: number;
+  note: string;
+}
+
+export interface SkillScanReport {
+  providerId: string;
+  uuid: string;
+  accountName: string;
+  sources: SkillScanSource[];
+  totalFound: number;
+}
+
 export interface GroupMemberRole {
   member: AccountKey;
   role: string;
@@ -378,6 +409,7 @@ export interface ManagerSnapshot {
   protocolCaptureEnabled?: boolean;
   customProviders?: CustomProviderRecord[];
   promptTemplates?: PromptTemplate[];
+  skillLibrary?: LibrarySkill[];
 }
 
 export interface UpdateCheckResult {
