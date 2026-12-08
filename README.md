@@ -1,4 +1,6 @@
-# 叠号（Multi-Agent Account Manager）
+# Kartel AI (Multi Agent Cartel)
+
+Cross-platform (macOS / Windows / Android / iOS) multi-account manager for AI assistants, built with Tauri 2. Unofficial fork of [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager) (Apache 2.0), rebranded as Kartel AI with English and Indonesian interface languages.
 
 [![LINUX DO](https://img.shields.io/badge/Community-LINUX%20DO-0064e0?style=flat-square)](https://linux.do/)
 
