@@ -21128,9 +21128,12 @@ impl SessionManager {
   /// the snapshot notice.
   pub async fn collect_skills_from_groups(&self) -> Result<ManagerSnapshot, String> {
     let mut locked = self.inner.lock().await;
+    // Clone first: `locked` is a mutex guard, so the borrow checker cannot
+    // split `locked.store.skill_library` (&mut) from `locked.store.group_chats` (&).
+    let group_chats = locked.store.group_chats.clone();
     let (added, skipped, stopped_by_cap) = collect_group_skills_into_library(
       &mut locked.store.skill_library,
-      locked.store.group_chats.iter(),
+      group_chats.iter(),
     );
     if added > 0 {
       save_store_atomic(&locked.store_path, &locked.store)?;
@@ -21302,16 +21305,19 @@ impl SessionManager {
       },
     };
 
-    let member_groups: Vec<&GroupChatRecord> = locked
+    // Owned clones: `locked` is a mutex guard, so a `Vec<&GroupChatRecord>`
+    // borrowed from it cannot coexist with `&mut locked.store.skill_library`.
+    let member_groups: Vec<GroupChatRecord> = locked
       .store
       .group_chats
       .iter()
       .filter(|g| g.members.contains(&key))
+      .cloned()
       .collect();
     let group_count = member_groups.len();
     let (added, skipped, _) = collect_group_skills_into_library(
       &mut locked.store.skill_library,
-      member_groups.into_iter(),
+      member_groups.iter(),
     );
     let total_found = added;
     let group_source = SkillScanSource {
