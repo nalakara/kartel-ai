@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-install-skill-to-group"
+description = "Enables the install_skill_to_group command without any pre-configured scope."
+commands.allow = ["install_skill_to_group"]
+
+[[permission]]
+identifier = "deny-install-skill-to-group"
+description = "Denies the install_skill_to_group command without any pre-configured scope."
+commands.deny = ["install_skill_to_group"]

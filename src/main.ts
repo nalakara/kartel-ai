@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { escapeHtml, getLanguage, setLanguage, t, tBackend, tHtml } from "./i18n";
 
@@ -21,6 +21,7 @@ import type {
   AccountKey,
   AccountRecord,
   AiReplyNotificationPayload,
+  BrandingInfo,
   CommunityQrInfo,
   CueDirectChatRecord,
   CustomProviderRecord,
@@ -2137,8 +2138,185 @@ async function openCommunityModal(force = false): Promise<void> {
   }
 }
 
+// ---- Custom branding (user-uploadable logos, in-app display only) ----
+// Runtime uploads change the logos shown INSIDE the app only. They CANNOT
+// change the macOS Dock/Finder app icon, which is baked at build time.
+const DEFAULT_BRAND_ICON_URL = "/logos/kartel-ai-icon.png";
+const DEFAULT_BRAND_PRIMARY_URL = "/logos/kartel-ai-primary.svg";
+const DEFAULT_FAVICON_URL = "/logos/kartel-ai-icon.png";
+const BRANDING_MAX_FILE_BYTES = 2 * 1024 * 1024;
+const BRANDING_ACCEPTED_EXTENSIONS = [".png", ".jpg", ".jpeg", ".svg"] as const;
+
+type BrandingKind = "icon" | "primary";
+
+interface BrandingUiState {
+  iconUrl: string;
+  primaryUrl: string;
+  iconCustom: boolean;
+  primaryCustom: boolean;
+  // Already-localized display text (or a raw backend error string); null = no status.
+  status: string | null;
+  statusKind: "ok" | "error" | "info";
+  busy: boolean;
+}
+
+export const brandingState: BrandingUiState = {
+  iconUrl: DEFAULT_BRAND_ICON_URL,
+  primaryUrl: DEFAULT_BRAND_PRIMARY_URL,
+  iconCustom: false,
+  primaryCustom: false,
+  status: null,
+  statusKind: "info",
+  busy: false,
+};
+
+function brandingAssetUrl(path: string | null, fallback: string): string {
+  if (!path) return fallback;
+  try {
+    return convertFileSrc(path, "asset");
+  } catch {
+    return fallback;
+  }
+}
+
+export function applyBranding(info: BrandingInfo | null): void {
+  const icon = info?.icon;
+  const primary = info?.primary;
+  brandingState.iconCustom = Boolean(icon?.custom && icon.path);
+  brandingState.primaryCustom = Boolean(primary?.custom && primary.path);
+  brandingState.iconUrl = brandingAssetUrl(
+    brandingState.iconCustom ? icon!.path : null,
+    DEFAULT_BRAND_ICON_URL
+  );
+  brandingState.primaryUrl = brandingAssetUrl(
+    brandingState.primaryCustom ? primary!.path : null,
+    DEFAULT_BRAND_PRIMARY_URL
+  );
+  syncBrandingFavicon();
+}
+
+// The favicon link lives in index.html (not edited here); swap its href at
+// runtime when a custom raster/vector icon is set, restore the default otherwise.
+function syncBrandingFavicon(): void {
+  try {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) return;
+    if (brandingState.iconCustom) {
+      link.href = brandingState.iconUrl;
+      const lower = brandingState.iconUrl.toLowerCase();
+      link.type = lower.includes(".svg")
+        ? "image/svg+xml"
+        : lower.includes(".jpg") || lower.includes(".jpeg")
+          ? "image/jpeg"
+          : "image/png";
+    } else {
+      link.href = DEFAULT_FAVICON_URL;
+      link.type = "image/png";
+    }
+  } catch {
+    // Favicon is cosmetic; never break the app over it.
+  }
+}
+
+async function loadBranding(): Promise<void> {
+  try {
+    const info = await invoke<BrandingInfo>("branding_get");
+    applyBranding(info);
+    // The first render() in bootstrap may not have run yet; only re-render
+    // when a custom logo actually changed something on screen.
+    if (snapshot && (brandingState.iconCustom || brandingState.primaryCustom)) {
+      rerenderPreservingScroll();
+    }
+  } catch {
+    // Backend command missing (e.g. older build) or failed: silently keep
+    // the bundled default logos.
+    applyBranding(null);
+  }
+}
+
+// Pure validation helper (takes only name/size so it is unit-testable).
+// Returns an i18n key for the failure, or null when the file is acceptable.
+export function validateBrandingFile(file: Pick<File, "name" | "size">): string | null {
+  const lowerName = file.name.toLowerCase();
+  const extOk = BRANDING_ACCEPTED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+  if (!extOk) return "Logo 文件类型不支持";
+  if (file.size > BRANDING_MAX_FILE_BYTES) return "Logo 文件过大（最大 2 MB）";
+  if (file.size <= 0) return "Logo 文件类型不支持";
+  return null;
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result ?? "");
+      const comma = dataUrl.indexOf(",");
+      resolve(comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl);
+    };
+    reader.onerror = () => reject(new Error(t("读取文件失败，请重试")));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleBrandingUpload(kind: BrandingKind, input: HTMLInputElement): Promise<void> {
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file || brandingState.busy || modal.kind !== "settings") return;
+  const invalidKey = validateBrandingFile(file);
+  if (invalidKey) {
+    brandingState.status = t(invalidKey);
+    brandingState.statusKind = "error";
+    rerenderPreservingScroll();
+    return;
+  }
+  brandingState.busy = true;
+  brandingState.status = t("正在上传...");
+  brandingState.statusKind = "info";
+  rerenderPreservingScroll();
+  try {
+    const dataBase64 = await readFileAsBase64(file);
+    const command = kind === "icon" ? "branding_upload_icon" : "branding_upload_primary";
+    const info = await invoke<BrandingInfo>(command, {
+      filename: file.name,
+      data_base64: dataBase64,
+    });
+    applyBranding(info);
+    brandingState.status = t("Logo 已更新");
+    brandingState.statusKind = "ok";
+  } catch (err) {
+    // Backend errors arrive as English strings; show them as-is.
+    brandingState.status = err instanceof Error ? err.message : String(err);
+    brandingState.statusKind = "error";
+  } finally {
+    brandingState.busy = false;
+    if (modal.kind === "settings") rerenderPreservingScroll();
+    else render();
+  }
+}
+
+async function handleBrandingReset(): Promise<void> {
+  if (brandingState.busy || modal.kind !== "settings") return;
+  brandingState.busy = true;
+  brandingState.status = t("正在恢复默认...");
+  brandingState.statusKind = "info";
+  rerenderPreservingScroll();
+  try {
+    const info = await invoke<BrandingInfo>("branding_reset");
+    applyBranding(info);
+    brandingState.status = t("已恢复默认 Logo");
+    brandingState.statusKind = "ok";
+  } catch (err) {
+    brandingState.status = err instanceof Error ? err.message : String(err);
+    brandingState.statusKind = "error";
+  } finally {
+    brandingState.busy = false;
+    if (modal.kind === "settings") rerenderPreservingScroll();
+    else render();
+  }
+}
+
 function renderAppLogoImg(className: string): string {
-  return `<img class="${className}" src="/logos/kartel-ai-icon.png" alt="Kartel AI" />`;
+  return `<img class="${className}" src="${escapeHtml(brandingState.iconUrl)}" alt="Kartel AI" />`;
 }
 
 function renderDesktopLeftRail(state: ManagerSnapshot): string {
@@ -5061,8 +5239,33 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     return `
       <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
         <div class="modal-card settings-modal-card">
-          <img class="settings-brand-logo" src="/logos/kartel-ai-primary.svg" alt="Kartel AI" />
+          <img class="settings-brand-logo" src="${escapeHtml(brandingState.primaryUrl)}" alt="Kartel AI" />
           <div class="modal-title">${isMobile ? t("应用设置") : t("桌面端设置")}</div>
+          <div class="setting-field branding-panel">
+            <div class="setting-field-head">
+              <span class="modal-desc">${tHtml("自定义 Logo")}</span>
+            </div>
+            <div class="branding-preview-row">
+              <div class="branding-preview">
+                <img class="branding-preview-icon" src="${escapeHtml(brandingState.iconUrl)}" alt="${tHtml("应用图标")}" />
+                <span>${tHtml("应用图标")}</span>
+              </div>
+              <div class="branding-preview">
+                <img class="branding-preview-primary" src="${escapeHtml(brandingState.primaryUrl)}" alt="${tHtml("主 Logo")}" />
+                <span>${tHtml("主 Logo")}</span>
+              </div>
+            </div>
+            <div class="branding-actions">
+              <button id="branding-upload-icon-btn" class="btn mini-test-btn" type="button" ${saving || brandingState.busy ? "disabled" : ""}>${tHtml("上传图标")}</button>
+              <button id="branding-upload-primary-btn" class="btn mini-test-btn" type="button" ${saving || brandingState.busy ? "disabled" : ""}>${tHtml("上传主 Logo")}</button>
+              <button id="branding-reset-btn" class="btn mini-test-btn" type="button" ${saving || brandingState.busy ? "disabled" : ""}>${tHtml("恢复默认")}</button>
+            </div>
+            <input id="branding-icon-input" type="file" accept=".png,.jpg,.jpeg,.svg" hidden />
+            <input id="branding-primary-input" type="file" accept=".png,.jpg,.jpeg,.svg" hidden />
+            ${brandingState.status ? `<div class="modal-hint${brandingState.statusKind === "error" ? " error-hint" : ""}" role="status">${escapeHtml(brandingState.status)}</div>` : ""}
+            <div class="modal-hint">${tHtml("仅更换应用内显示的 Logo，不会改变 macOS Dock / Finder 中的应用图标（图标在构建时已固定）。")}</div>
+            <div class="modal-hint">${tHtml("仅支持 PNG、JPG 或 SVG，大小不超过 2 MB。")}</div>
+          </div>
           <label class="setting-row" for="modal-language-select">
             <span class="setting-label">${tHtml("界面语言")}</span>
             <select id="modal-language-select" class="modal-input setting-select">
@@ -11407,6 +11610,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#settings-btn")?.addEventListener("click", async () => {
     if (modal.kind !== "none") return;
+    brandingState.status = null;
     await setModal({
       kind: "settings",
       minimizeToTray: state.settings.minimizeToTray,
@@ -11434,6 +11638,24 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     void syncNativeLanguage();
     rerenderPreservingScroll();
     document.querySelector<HTMLSelectElement>("#modal-language-select")?.focus({ preventScroll: true });
+  });
+
+  document.querySelector("#branding-upload-icon-btn")?.addEventListener("click", () => {
+    if (modal.kind !== "settings" || brandingState.busy) return;
+    document.querySelector<HTMLInputElement>("#branding-icon-input")?.click();
+  });
+  document.querySelector("#branding-upload-primary-btn")?.addEventListener("click", () => {
+    if (modal.kind !== "settings" || brandingState.busy) return;
+    document.querySelector<HTMLInputElement>("#branding-primary-input")?.click();
+  });
+  document.querySelector<HTMLInputElement>("#branding-icon-input")?.addEventListener("change", (event) => {
+    void handleBrandingUpload("icon", event.currentTarget as HTMLInputElement);
+  });
+  document.querySelector<HTMLInputElement>("#branding-primary-input")?.addEventListener("change", (event) => {
+    void handleBrandingUpload("primary", event.currentTarget as HTMLInputElement);
+  });
+  document.querySelector("#branding-reset-btn")?.addEventListener("click", () => {
+    void handleBrandingReset();
   });
 
   const syncZoomControlsDom = (zoomVal: number) => {
@@ -15842,6 +16064,7 @@ async function bootstrap(): Promise<void> {
   });
 
   snapshot = await invoke<ManagerSnapshot>("get_manager_state");
+  void loadBranding();
   document.documentElement.dataset.platform = snapshot.platform;
   syncAndroidDocumentZoom(clampUiZoomPercent(snapshot.settings.uiZoomPercent));
   applyTheme();

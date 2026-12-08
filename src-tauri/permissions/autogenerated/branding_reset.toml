@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-branding-reset"
+description = "Enables the branding_reset command without any pre-configured scope."
+commands.allow = ["branding_reset"]
+
+[[permission]]
+identifier = "deny-branding-reset"
+description = "Denies the branding_reset command without any pre-configured scope."
+commands.deny = ["branding_reset"]

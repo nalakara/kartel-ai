@@ -1,3 +1,4 @@
+mod branding;
 mod group_transport;
 mod platform;
 mod protocol_client;
@@ -1203,6 +1204,84 @@ async fn scan_account_skills(
   mgr.scan_account_skills(&provider_id, &uuid).await
 }
 
+// ----- Custom branding (user-uploadable logos) -----
+//
+// SCOPE BOUNDARY: runtime uploads change the logos shown INSIDE the app
+// only. They CANNOT change the macOS Dock/Finder app icon or the built
+// .icns/.ico — those are baked at build time. Custom logos are user data
+// stored under the app data dir (custom-logos/) and are never added to
+// any sync bundle; the bundled Kartel AI defaults in public/logos/ are
+// never overwritten.
+
+fn branding_app_data_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+  app
+    .path()
+    .app_data_dir()
+    .map_err(|e| format!("Failed to resolve app data directory: {e}"))
+}
+
+#[tauri::command]
+async fn branding_get(
+  app: AppHandle,
+  webview: tauri::Webview,
+) -> Result<branding::BrandingState, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can view custom branding".to_string());
+  }
+  let app_data_dir = branding_app_data_dir(&app)?;
+  Ok(branding::get_branding(&app_data_dir))
+}
+
+#[tauri::command]
+async fn branding_upload_icon(
+  app: AppHandle,
+  webview: tauri::Webview,
+  filename: String,
+  data_base64: String,
+) -> Result<branding::BrandingState, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can upload custom branding".to_string());
+  }
+  let app_data_dir = branding_app_data_dir(&app)?;
+  branding::upload_branding(
+    &app_data_dir,
+    branding::BrandingSlot::Icon,
+    &filename,
+    &data_base64,
+  )
+}
+
+#[tauri::command]
+async fn branding_upload_primary(
+  app: AppHandle,
+  webview: tauri::Webview,
+  filename: String,
+  data_base64: String,
+) -> Result<branding::BrandingState, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can upload custom branding".to_string());
+  }
+  let app_data_dir = branding_app_data_dir(&app)?;
+  branding::upload_branding(
+    &app_data_dir,
+    branding::BrandingSlot::Primary,
+    &filename,
+    &data_base64,
+  )
+}
+
+#[tauri::command]
+async fn branding_reset(
+  app: AppHandle,
+  webview: tauri::Webview,
+) -> Result<branding::BrandingState, String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can reset custom branding".to_string());
+  }
+  let app_data_dir = branding_app_data_dir(&app)?;
+  branding::reset_branding(&app_data_dir)
+}
+
 #[tauri::command]
 async fn add_custom_provider(
   app: AppHandle,
@@ -2264,6 +2343,10 @@ pub fn run() {
       install_skill_to_group,
       send_skill_to_account,
       scan_account_skills,
+      branding_get,
+      branding_upload_icon,
+      branding_upload_primary,
+      branding_reset,
       add_custom_provider,
       delete_custom_provider,
       update_webdav_auto_sync,

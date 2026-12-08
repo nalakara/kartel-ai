@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-branding-get"
+description = "Enables the branding_get command without any pre-configured scope."
+commands.allow = ["branding_get"]
+
+[[permission]]
+identifier = "deny-branding-get"
+description = "Denies the branding_get command without any pre-configured scope."
+commands.deny = ["branding_get"]

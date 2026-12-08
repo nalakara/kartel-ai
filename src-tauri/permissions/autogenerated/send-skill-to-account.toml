@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-send-skill-to-account"
+description = "Enables the send_skill_to_account command without any pre-configured scope."
+commands.allow = ["send_skill_to_account"]
+
+[[permission]]
+identifier = "deny-send-skill-to-account"
+description = "Denies the send_skill_to_account command without any pre-configured scope."
+commands.deny = ["send_skill_to_account"]

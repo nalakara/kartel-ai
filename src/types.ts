@@ -2,6 +2,19 @@ export type ProviderId = string;
 export type AuthState = "unknown" | "authenticated" | "logged_out";
 export type ThemeMode = "system" | "light" | "dark";
 
+// Kartel AI branding: user-uploadable custom logos (in-app display only).
+// The backend stores the files and returns absolute filesystem paths;
+// the frontend turns a custom path into an asset URL with convertFileSrc.
+export interface BrandingLogoInfo {
+  custom: boolean;
+  path: string | null;
+}
+
+export interface BrandingInfo {
+  icon: BrandingLogoInfo;
+  primary: BrandingLogoInfo;
+}
+
 export interface AccountKey {
   providerId: ProviderId;
   uuid: string;

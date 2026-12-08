@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-collect-skills-from-groups"
+description = "Enables the collect_skills_from_groups command without any pre-configured scope."
+commands.allow = ["collect_skills_from_groups"]
+
+[[permission]]
+identifier = "deny-collect-skills-from-groups"
+description = "Denies the collect_skills_from_groups command without any pre-configured scope."
+commands.deny = ["collect_skills_from_groups"]

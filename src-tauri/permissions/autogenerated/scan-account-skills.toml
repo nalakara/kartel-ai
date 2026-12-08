@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-scan-account-skills"
+description = "Enables the scan_account_skills command without any pre-configured scope."
+commands.allow = ["scan_account_skills"]
+
+[[permission]]
+identifier = "deny-scan-account-skills"
+description = "Denies the scan_account_skills command without any pre-configured scope."
+commands.deny = ["scan_account_skills"]

@@ -6377,6 +6377,51 @@ body,
   border-radius: 12px;
 }
 
+/* Custom branding (Settings > Custom logo). */
+.branding-panel {
+  gap: 10px;
+}
+
+.branding-preview-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+}
+
+.branding-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.branding-preview-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: contain;
+  background: var(--list-bg);
+  border: 1px solid var(--border);
+}
+
+.branding-preview-primary {
+  height: 36px;
+  max-width: 180px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--list-bg);
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+}
+
+.branding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .me-profile-meta {
   min-width: 0;
   display: flex;
