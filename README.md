@@ -2,125 +2,122 @@
 
 Cross-platform (macOS / Windows / Android / iOS) multi-account manager for AI assistants, built with Tauri 2. Unofficial fork of [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager) (Apache 2.0), rebranded as Kartel AI with English and Indonesian interface languages.
 
-[![LINUX DO](https://img.shields.io/badge/Community-LINUX%20DO-0064e0?style=flat-square)](https://linux.do/)
+Kartel AI is a cross-platform (macOS / Windows / Android / iOS) tool for isolating multiple AI assistant accounts and switching between them quickly, built with Tauri 2. Once installed, the app is named **Kartel AI**.
 
-## 加入「叠号」AI 交流群
+## Community / Support
 
-<p>
-  <img src="public/community-qr.jpg" alt="叠号 QQ 交流群二维码" width="220" />
-  <img src="public/community-wechat-qr.jpg" alt="叠号微信交流群二维码" width="220" />
-</p>
+Questions, feedback, and feature requests: please open an issue at [nalakara/kartel-ai Issues](https://github.com/nalakara/kartel-ai/issues). This fork does not use the upstream author's QQ or WeChat groups.
 
-> 问题反馈 · 许愿新 AI 平台适配 · 交流多账号玩法｜QQ 群号 **`1134249277`** · 微信扫码入群 · [Telegram 交流群](https://t.me/+MvesIGdQFGxiODk9)
+## Interface languages
 
-基于 Tauri 2 构建的跨平台（macOS / Windows / Android / iOS）AI 助手多账号隔离与快速切换工具，安装后应用名称为 **叠号**。
+Kartel AI ships with **English** and **Indonesian (Bahasa Indonesia)** interface languages. Pick one in Settings; it applies immediately. The upstream Chinese interface is not included in this fork.
 
-## 支持服务与核心特性
+## Supported services & core features
 
-| 服务 | 状态 | 说明 |
+| Service | Status | Notes |
 | --- | --- | --- |
-| **Muse · Meta** | 已启用 | 独立会话隔离、原生 Noise/Protobuf 协议通道（含富媒体回传）、邮箱识别、额度明细与额外额度同步、Space 预览 |
-| **Hark** | 已启用 | 独立会话隔离、原生协议收发与系统浏览器 PKCE 免粘贴登录、邮箱识别、每日/每月双上限额度同步 |
-| **Cue（`cue.im`）** | 已启用 | 原生 RPC + Socket.IO 流式协议、Google OAuth 免粘贴登录、多角色（官方 Agent 同步 + 自定义角色独立会话与群聊绑定）、每日/额外积分同步 |
-| **小豆（豆包原生通道）** | 已启用 | 纯原生协议流式单聊与群聊协作，支持手机号验证码、手机扫码、Cookie 三种方式免网页接入 |
-| **ChatGPT · Dot** | 已启用 | OpenAI 官方 OAuth PKCE（`localhost:1455` 自动回调）、原生 `aeon` 协议直连单聊/群聊、5 小时/周限额与 Credits 额度实时同步 |
-| **外部 API / CLI / 自定义站点** | 单聊/群聊可用 | OpenAI 兼容 API 与本地 CLI 支持群聊协同；支持添加 ChatGPT / Claude / Gemini 等自定义隔离网页站点 |
+| **Muse · Meta** | Enabled | Isolated sessions, native Noise/Protobuf protocol channel (with rich-media replies), email detection, detailed quota and extra-quota sync, Space preview |
+| **Hark** | Enabled | Isolated sessions, native protocol send/receive with system-browser PKCE login (no pasting), email detection, daily/monthly dual-limit quota sync |
+| **Cue (`cue.im`)** | Enabled | Native RPC + Socket.IO streaming protocol, Google OAuth login (no pasting), multi-role (official Agent sync + custom roles with isolated sessions and group-chat binding), daily/extra points sync |
+| **Xiaodou (Doubao native channel)** | Enabled | Pure native-protocol streaming 1:1 and group chat, with phone-code, phone scan, and Cookie login — no need to load the Doubao web page |
+| **ChatGPT · Dot** | Enabled | Official OpenAI OAuth PKCE (`localhost:1455` auto-callback), native `aeon` protocol for direct 1:1/group chat, 5-hour/weekly limits and Credits balance synced in real time |
+| **External API / CLI / custom sites** | Available in 1:1/group chat | OpenAI-compatible APIs and local CLIs support group collaboration; add ChatGPT / Claude / Gemini and other custom isolated web sites |
 
-- **桌面端微信风格三栏布局与紧凑额度展示**：
-  - 顶部支持 **「导航」「列表」** 独立折叠切换，配合左侧栏可拖拽窄栏自动折叠。
-  - 账号列表提供左侧 **紧凑额度进度条与简短重置倒计时**，鼠标悬浮自动弹出非遮挡 **完整额度 / 额外额度 / Credits 悬浮明细卡**。
-  - 顶部工具栏内置 **「智能切号」**（一键切至同平台剩余额度最高账号）、**「额度排序」**、**「刷额度」**、**「总览」** 与 **「+ 自定义站点」**。
-- **原生级多账号隔离**：macOS 与 iOS（iOS 17+）使用独立 UUID `WKWebsiteDataStore`，Windows 使用独立 WebView2 `UserDataFolder`，Android 使用独立 WebView `MULTI_PROFILE`。
-- **原生轻量单聊 & 协议直连通道（全端）**：
-  - **Muse**：基于 GraphQL 网关与 `Noise_XX_25519_AESGCM_SHA256` 加密 WebSocket + Protobuf 协议直连对话与多媒体回传，受限或异常时自动回退 WebView。
-  - **Hark**：基于 `/api/conversations/main`、`/api/sync/poll`、`/api/messages/send` 实现原生收发与附件抓取；支持拉起系统默认浏览器完成 PKCE + Loopback OAuth 自动授权并写入 `.hark.com` Cookie。
-  - **Cue（`cue.im`）**：基于 `UserService` / `SessionService` RPC 与 Socket.IO 流式通道实现原生单聊、群聊与积分同步，支持顶部 **角色栏**（一键 **「同步 Agent」** 拉取官方云端 Agent，或点击 **「+ 角色」** 创建独立历史的本地自定义角色，避免串聊）。
-  - **小豆 / ChatGPT Dot**：全协议原生直连通道（Dot 支持 `localhost:1455` 官方 OAuth 回调与 `/backend-api/wham/usage` 实时限额同步），无需驻留对应网页即可收发与参与群聊。
-  - **轻量单聊卡片（Hark / Muse 一键切换）**：支持在账号行 ⚡ 图标或「账号设置」中开启原生轻量单聊（直接对话、自动审批与交互授权卡片、Markdown 链接外链跳转、导出对话与全文搜索），释放右侧/后台 WebView 内存；遇到复杂网页操作可一键切回网页端。
-- **字体与界面缩放 & 中英文切换**：
-  - 支持在设置中选择 **「界面语言」**（简体中文 / English 实时生效）。
-  - 支持 **「字体与界面缩放」**（`70%–150%`，常用档位 `80% / 90% / 100% / 110% / 125%`），实时预览且取消自动回滚，主界面与右侧内置网页零空隙同步缩放；桌面端同时支持 `Cmd/Ctrl + +/-/0` 快捷缩放与右侧网页 `Ctrl + 滚轮` 微调。
-- **消息提醒与通知音效**：
-  - 支持协议直聊与群聊 AI 回复 **弹出系统通知**、**播放提示音**、**提示音音量（10%–100%）** 与 **仅窗口后台或非当前会话时提醒**。
-  - 内置 **4 套无版权原创提示音**（**清脆琉璃 / 轻快气泡 / 温暖木琴 / 柔和钢琴**），并支持上传 `MP3 / WAV / M4A / OGG`（`2MB` 以内）自定义音频与一键试听。
-- **移动端微信 / QQ 风格布局（iOS / Android）**：
-  - 底部提供 **「消息」「联系人」「我的」** 三栏导航，支持右上角 `+` 快捷菜单；「联系人」采用 QQ 风格可折叠分组（我的群聊 / Muse / Hark / Cue / 小豆 / Dot / API·CLI 成员 / 自定义站点）与即时搜索；单聊与群聊采用全屏沉浸布局、左右对称头像与居中 5 分钟/跨日时间分段；全局同步、设置、主题、代理池管理与检查更新统一收拢于 **「我的」** 页面。
-- **多账号群聊协作（全端）**：
-  - 桌面端支持混编网页与协议成员，移动端（iOS / Android）通过原生协议直连与 OpenAI API 参与群聊；支持 **Cue 角色绑定** 及 `@成员(渠道)` 消除跨渠道同名账号歧义，并支持协议渠道多媒体附件直接展示与下载。
-  - 支持 **并行讨论**、**评审流**、**A2A 接力** 三种协作模式，支持 `@成员`、`@渠道` 与 `@全体` 点名路由；按渠道自动选号时基于剩余额度智能选择并支持失败自动冷却切换。
-  - 支持 **共享上下文 & 技能（Skills）**、**成员角色设定**、**沉淀本轮结论**、**新建话题**、**站点选择器适配器自定义覆盖** 等进阶编排能力；Windows WebView2 支持文件拖拽与下载接管。
-- **多端端到端加密同步（四端互通）**：
-  - **支持按账号勾选同步/导出** 与独立 **「包含账号代理配置」** 开关（默认关闭，跨设备推荐关闭）。
-  - **局域网直传扫码**：自动过滤代理 TUN / 虚拟网卡并识别真实物理局域网 IP，使用 `AES-256-GCM` 端到端加密，3 分钟或最多 3 次拉取后自动关闭；iOS / Android 支持原生相机扫码一键拉取合并。
-  - **可选 Cloudflare 零知识加密中转通道（默认关闭）**：跨网或开启代理不便局域网直连时可手动开启（默认接入 `https://sync.ldjx7.qzz.io`，也可自建 [`relay-worker/`](relay-worker)）；本地生成一次性 256-bit 密钥且仅含于二维码/同步串中，服务端仅暂存密文、3 分钟或拉取后立即销毁。
-  - **多后端云端加密无感同步**：支持 **WebDAV**（坚果云/Nextcloud/AList/NAS）、**GitHub 私有 Gist**（留空自动创建）、**自建 Cloudflare Worker 持久化槽位**（`relay-worker/` `/v1/cloud/:slot`）与 **自定义 HTTP 端点**（S3/R2 预签名或自建 `GET/PUT`）；支持 **登录后 3 秒自动秒传**、**切回前台 / 掉线自动拉取恢复**（按单账号登录时间戳防覆盖）以及 **配置二维码（`maam-cloud-cfg://`）跨端一键绑定**。
-  - **`.maam` 加密备份文件**：支持导出与导入账号配置、代理、时区、群聊及隔离容器 Cookie 登录态；落盘采用只增不删的增量合并，保留本地已有数据。
-- **同代理防限流保活与检测频控（桌面端）**：
-  - 支持「同代理仅保活当前账号」与自定义「后台静默保活 / 额度检测间隔」（`0–120` 分钟，设为 `0` 仅手动刷新）。
-- **工具权限自动审批 & 登录态校验恢复（全端）**：
-  - 自动识别协议直连及保活网页中的安全读写授权请求并拦截删除/注销/退出/支付等高危操作；自动检测掉线/异常受限页并提供一键 **清理重登**。
-- **代理池进阶 & 全局前置线路二级中转**：
-  - 支持每个账号独立 HTTP / SOCKS5 代理，以及 **跨渠道路由器代理池**（支持机场订阅 Clash/Base64 与 `vmess / vless / ss / trojan / hysteria2 / tuic` 节点解析、地区过滤、按目标平台入口真实测速、**绕过系统 TUN 直连节点**、单账号固定节点、Resin `{account}` 模板与故障自动切换）。
-  - 桌面端新增 **全局前置线路代理（二级中转）**：可在代理池或单账号开启 `前置线路 → 落地 IP` 双层链式代理，本机无需开启 Clash / 小火箭系统代理即可经前置节点访问落地代理。
-- **快捷切号、托盘与更新**：
-  - 支持 `⌘1~9` / `Ctrl+1~9` 及 `⌘↑`/`⌘↓`/`⌘[`/`⌘]` 快捷切号，全局呼出/隐藏快捷键，关闭最小化到系统托盘，Cookie 有效期展示与一键复制，以及应用内 GitHub Releases `SHA-256` 校验覆盖更新。
+- **Desktop three-column layout (WeChat-style) with compact quota display**:
+  - The top bar supports independent collapsing of **"Navigation"** and **"List"**, and the left sidebar auto-collapses when dragged narrow.
+  - The account list shows a compact quota progress bar and a short reset countdown on the left; hovering shows a non-blocking popup card with **full quota / extra quota / Credits details**.
+  - The top toolbar has **"Smart switch"** (one click to switch to the same-platform account with the most remaining quota), **"Sort by quota"**, **"Refresh quota"**, **"Overview"**, and **"+ Custom site"**.
+- **Native-grade multi-account isolation**: macOS and iOS (iOS 17+) use a separate UUID `WKWebsiteDataStore`, Windows uses a separate WebView2 `UserDataFolder`, and Android uses a separate WebView `MULTI_PROFILE`.
+- **Native lightweight 1:1 chat & direct protocol channels (all platforms)**:
+  - **Muse**: direct chat and multimedia replies over a GraphQL gateway with `Noise_XX_25519_AESGCM_SHA256` encrypted WebSocket + Protobuf protocol; automatically falls back to WebView when restricted or on error.
+  - **Hark**: native send/receive and attachment fetching over `/api/conversations/main`, `/api/sync/poll`, and `/api/messages/send`; opens the system default browser to finish PKCE + Loopback OAuth and writes the `.hark.com` cookie automatically.
+  - **Cue (`cue.im`)**: native 1:1 chat, group chat, and points sync over `UserService` / `SessionService` RPC and Socket.IO streaming; the top **role bar** lets you **"Sync Agents"** to pull the account's official cloud Agents, or click **"+ Role"** to create a local custom role with its own isolated history (no cross-talk between roles).
+  - **Xiaodou / ChatGPT Dot**: full native protocol channels (Dot supports the `localhost:1455` official OAuth callback and `/backend-api/wham/usage` real-time quota sync); send, receive, and join group chats without keeping the corresponding web page open.
+  - **Lightweight 1:1 cards (one-click switch for Hark / Muse)**: enable native lightweight 1:1 chat from the ⚡ icon on an account row or in "Account settings" (direct chat, auto-approval, interactive permission cards, Markdown links that open externally, chat export, and full-text search). This frees up the right-side/background WebView memory; switch back to the web view with one click for complex web operations.
+- **Font & interface scaling, and language switching**:
+  - Pick the **"Interface language"** in Settings (English / Bahasa Indonesia, applies immediately).
+  - **"Font & interface scaling"** (`70%–150%`, common steps `80% / 90% / 100% / 110% / 125%`), with live preview and automatic rollback on cancel; the main interface and the built-in web page scale together with no gap. On desktop, `Cmd/Ctrl + +/-/0` zooms as well, and `Ctrl + scroll wheel` fine-tunes the web page.
+- **Message alerts & notification sounds**:
+  - Protocol direct/group AI replies can trigger a **system notification**, **play a sound**, set the **sound volume (10%–100%)**, and notify **only when the window is in the background or the chat is not the active one**.
+  - Four built-in royalty-free original sounds (**Crisp Glass / Light Bubbles / Warm Xylophone / Soft Piano**), plus custom audio upload (`MP3 / WAV / M4A / OGG`, up to `2MB`) with one-click preview.
+- **Mobile WeChat / QQ-style layout (iOS / Android)**:
+  - Bottom navigation with **"Messages"**, **"Contacts"**, and **"Me"**, plus a `+` shortcut menu at the top right. "Contacts" uses collapsible QQ-style groups (My group chats / Muse / Hark / Cue / Xiaodou / Dot / API·CLI members / custom sites) with instant search. 1:1 and group chats use a full-screen immersive layout with symmetric left/right avatars and centered time separators every 5 minutes / across days. Global sync, settings, themes, proxy-pool management, and update checks all live on the **"Me"** page.
+- **Multi-account group collaboration (all platforms)**:
+  - Desktop supports mixing web and protocol members; mobile (iOS / Android) joins group chats through native protocol channels and the OpenAI API. Supports **Cue role binding** and `@member(channel)` to disambiguate same-name accounts across channels, plus direct display and download of multimedia attachments from protocol channels.
+  - Three collaboration modes — **parallel discussion**, **review flow**, and **A2A relay** — with `@member`, `@channel`, and `@everyone` mention routing. Automatic account selection by channel picks based on remaining quota, with automatic cooldown switching on failure.
+  - Advanced orchestration: **shared context & Skills**, **member role settings**, **save this round's conclusions**, **start a new topic**, and **site-selector adapter overrides**; Windows WebView2 supports file drag-and-drop and download handling.
+- **End-to-end encrypted multi-device sync (four platforms)**:
+  - **Per-account sync/export selection** with a separate **"Include account proxy settings"** toggle (off by default; recommended off across devices).
+  - **LAN direct transfer via QR code**: automatically filters out TUN / virtual network adapters and detects the real physical LAN IP; uses `AES-256-GCM` end-to-end encryption and closes automatically after 3 minutes or 3 pulls. iOS / Android can scan with the native camera to pull and merge in one step.
+  - **Optional Cloudflare zero-knowledge relay (off by default)**: when direct LAN connection is inconvenient (different networks or a proxy in the way), enable it manually (default relay `https://sync.ldjx7.qzz.io`, or self-host [`relay-worker/`](relay-worker)). A one-time 256-bit key is generated locally and only ever appears in the QR code / sync string; the server only temporarily stores ciphertext and deletes it after 3 minutes or after it is pulled.
+  - **Multi-backend encrypted cloud sync**: **WebDAV** (Nutstore/Nextcloud/AList/NAS), **GitHub private Gist** (left blank to auto-create), **self-hosted Cloudflare Worker persistent slot** (`relay-worker/` `/v1/cloud/:slot`), and **custom HTTP endpoints** (S3/R2 presigned or self-hosted `GET/PUT`). Supports **auto-push 3 seconds after login**, **auto-pull on returning to the foreground / when an account goes stale** (merges by per-account login timestamp so old data never overwrites new), and **config QR codes (`maam-cloud-cfg://`)** to bind other devices in one scan.
+  - **`.maam` encrypted backup files**: export and import account settings, proxies, time zones, group chats, and isolated-container Cookie login state. Saved with append-only incremental merging, keeping existing local data.
+- **Same-proxy rate-limit protection & keep-alive frequency control (desktop)**:
+  - "Only keep the current account alive on a shared proxy" plus a custom "background silent keep-alive / quota check interval" (`0–120` minutes; `0` means manual refresh only).
+- **Automatic tool-permission approval & login-state recovery (all platforms)**:
+  - Automatically approves safe read/write permission requests in protocol chats and keep-alive pages, and blocks high-risk actions (delete / log out / sign out / payment / password change). Automatically detects logged-out or restricted pages and offers one-click **clean and re-login**.
+- **Advanced proxy pools & global front-line two-hop relay**:
+  - Per-account HTTP / SOCKS5 proxies, plus a **cross-channel router proxy pool** (airport subscription parsing for Clash/Base64 and `vmess / vless / ss / trojan / hysteria2 / tuic` nodes, region filtering, real latency tests against each platform's entry point, **bypass system TUN to reach nodes directly**, per-account pinned nodes, Resin `{account}` templates, and automatic failover).
+  - Desktop **global front-line proxy (two-hop relay)**: enable `front-line → landing IP` two-layer chained proxying in the proxy pool or per account, so the machine reaches the landing proxy through a transit node without turning on a system proxy (Clash / Shadowrocket).
+- **Quick account switching, tray & updates**:
+  - `⌘1~9` / `Ctrl+1~9` and `⌘↑`/`⌘↓`/`⌘[`/`⌘]` shortcuts to switch accounts, a global show/hide hotkey, minimize-to-tray on close, Cookie expiry display with one-click copy, and in-app GitHub Releases updates verified with `SHA-256`.
 
 ---
 
-## 核心功能使用说明
+## Core feature guide
 
-### 1. 应用设置全览（桌面端 / 移动端）
+### 1. App settings overview (desktop / mobile)
 
-桌面端点击左下角 **「设置」**（移动端前往 **「我的 → 应用设置」**）即可统一配置界面、协议、通知与保活策略：
+On desktop, click **"Settings"** at the bottom left (on mobile, go to **"Me → App settings"**) to configure the interface, protocols, notifications, and keep-alive policy in one place:
 
-| 设置项 | 默认值 / 选项 | 说明 |
+| Setting | Default / options | Notes |
 | --- | --- | --- |
-| **界面语言** | `简体中文` / `English` | 切换后实时生效，支持中英文完整界面。 |
-| **字体与界面缩放** | `70%–150%`（常用 `80/90/100/110/125%`） | 实时预览主界面与内置网页字号（零空隙联动）；桌面端支持 `Cmd/Ctrl + +/-/0`，右侧网页支持 `Ctrl + 滚轮` 微调，点「取消」自动回滚。 |
-| **关闭主窗口时最小化到系统托盘**（桌面） | 开启 | 关闭主窗口时不退出进程，保留托盘图标与后台协议消息收发；可在托盘菜单彻底退出。 |
-| **自动审批权限请求** | 开启 | 自动允许协议单聊/群聊及保活网页中的安全读写授权，拦截删除、注销、退出登录、支付、改密等高危操作。 |
-| **同代理仅保活当前账号**（桌面） | 开启 | 未配独立代理或共用同一代理的同平台账号仅保持当前活跃窗口，切号自动释放旧窗口防 IP 限流；已各自配独立出口代理时可关闭以恢复全量后台预热。 |
-| **启用协议直连加速** | 开启 | 覆盖 Hark / Muse / Cue / 小豆（Dot 固定原生协议），异常或受限时自动回退右侧 WebView。 |
-| **消息提醒与提示音** | 通知 + `清脆琉璃`（音量 `85%`） | 覆盖协议直聊与群聊 AI 回复，支持「仅窗口后台或非当前会话时提醒」、4 套内置音效（清脆琉璃 / 轻快气泡 / 温暖木琴 / 柔和钢琴）、音量调节、自定义上传音频（`2MB` 以内）与「测试通知 / 试听」。 |
-| **后台静默保活 / 额度检测间隔**（桌面） | `15 分钟`（`0–120`） | 快捷档位 `5 分钟 / 15 分钟 / 30 分钟 / 仅手动 (0)`；约束切回窗口与定时轮询频率。 |
-| **全局呼出 / 隐藏快捷键**（桌面） | `CommandOrControl+Shift+M` | 任意应用中快速呼出/隐藏主窗口，预设支持 `Alt+Space`、`Cmd/Ctrl+Alt+A` 或禁用。 |
-| **多账号独立代理池** | 快捷入口 | 直接跳转管理路由器代理池与全局前置中转线路。 |
-| **协议接口抓包诊断**（桌面） | 关闭 | 调试权限弹窗与文件上传接口用，点击「导出抓包」会自动脱敏 Cookie 与密钥。 |
+| **Interface language** | `English` / `Bahasa Indonesia` | Applies immediately after switching. |
+| **Font & interface scaling** | `70%–150%` (common `80/90/100/110/125%`) | Live preview of main-interface and built-in web-page font sizes (linked, no gap); desktop supports `Cmd/Ctrl + +/-/0`, the web page supports `Ctrl + scroll wheel` for fine-tuning; clicking "Cancel" rolls back automatically. |
+| **Minimize to tray when closing the main window** (desktop) | On | Closing the window does not quit the process; the tray icon and background protocol messaging stay alive. Quit fully from the tray menu. |
+| **Auto-approve permission requests** | On | Automatically allows safe read/write permissions in protocol 1:1/group chats and keep-alive pages; blocks delete, log out, sign out, payment, and password-change actions. |
+| **Only keep the current account alive on a shared proxy** (desktop) | On | Accounts without their own proxy, or sharing one proxy on the same platform, only keep the currently active window alive; switching accounts releases the old window to avoid IP rate limits. Turn off once every account has its own outbound proxy to restore full background warm-up. |
+| **Enable direct protocol acceleration** | On | Covers Hark / Muse / Cue / Xiaodou (Dot always uses the native protocol); falls back to the right-side WebView on error or restriction. |
+| **Message alerts & sounds** | Notifications + `Crisp Glass` (volume `85%`) | Covers protocol 1:1 and group AI replies; supports "only notify when the window is in the background or the chat is not active", 4 built-in sounds (Crisp Glass / Light Bubbles / Warm Xylophone / Soft Piano), volume control, custom audio upload (up to `2MB`), and "Test notification / Preview". |
+| **Background silent keep-alive / quota check interval** (desktop) | `15 minutes` (`0–120`) | Quick steps: `5 minutes / 15 minutes / 30 minutes / Manual only (0)`; limits how often the window is re-activated and polled on a timer. |
+| **Global show / hide hotkey** (desktop) | `CommandOrControl+Shift+M` | Quickly show/hide the main window from any app; presets include `Alt+Space`, `Cmd/Ctrl+Alt+A`, or disabled. |
+| **Multi-account proxy pool** | Quick entry | Jumps straight to router proxy-pool and global front-line relay management. |
+| **Protocol packet capture diagnostics** (desktop) | Off | For debugging permission popups and file-upload endpoints; "Export capture" automatically redacts Cookies and keys. |
 
 <p align="center">
-  <img src="docs/screenshots/desktop-v05-settings-general.png" alt="桌面端设置：语言、字体与界面缩放、保活与协议直连" width="49%" />
-  <img src="docs/screenshots/desktop-v05-settings-notify.png" alt="桌面端设置：消息提醒与内置/自定义提示音、保活间隔与快捷键" width="49%" />
+  <img src="docs/screenshots/desktop-v05-settings-general.png" alt="Desktop settings: language, font and interface scaling, keep-alive and direct protocol" width="49%" />
+  <img src="docs/screenshots/desktop-v05-settings-notify.png" alt="Desktop settings: message alerts, built-in/custom sounds, keep-alive interval and hotkeys" width="49%" />
 </p>
 
-### 2. ChatGPT Dot 与小豆原生协议接入
+### 2. ChatGPT Dot & Xiaodou native protocol access
 
-1. **ChatGPT · Dot**：点击 `ChatGPT · Dot` 右侧 `+ 新增`，选择 **官方 OAuth 登录** 拉起系统浏览器完成 OpenAI 授权后自动回调 `localhost:1455` 接入 `aeon` 原生通道；账号栏自动同步 **5 小时限额、周限额与 Credits 余额**（鼠标悬浮账号行展示完整明细），支持直接单聊或加入多 AI 群聊。
-2. **小豆（豆包原生通道）**：点击 `+ 新增` 可通过 **手机号验证码（打开官方安全认证窗口）**、**抖音 / 豆包 / 小豆 App 扫码** 或 **粘贴 Cookie** 接入，纯协议直连无需加载豆包网页端。
+1. **ChatGPT · Dot**: click `+ Add` next to `ChatGPT · Dot`, choose **official OAuth login** — the system browser opens to finish OpenAI authorization, then auto-callbacks to `localhost:1455` and joins the `aeon` native channel. The account row automatically syncs the **5-hour limit, weekly limit, and Credits balance** (hover an account row for full details). You can chat 1:1 directly or join a multi-AI group chat.
+2. **Xiaodou (Doubao native channel)**: click `+ Add` and connect via **phone verification code (opens the official security window)**, **Douyin / Doubao / Xiaodou app scan**, or **paste a Cookie**. Pure protocol connection — no need to load the Doubao web page.
 
-### 3. Cue 多角色（Agent 同步 + 自定义角色）与群聊绑定
+### 3. Cue multi-role (Agent sync + custom roles) & group-chat binding
 
-1. **官方 Agent vs 自定义角色**：进入任意 Cue 会话顶部可见 **角色栏**：
-   - **「同步 Agent」**：从 Cue 云端拉取账号下配置的官方 Agent 列表（每个官方 Agent 使用各自云端独立对话）。
-   - **「+ 角色」**：创建本地自定义角色（指定名称与系统设定/人设）。每个自定义角色拥有 **完全隔离的本地消息记录与 Topic**，切换角色时不会与主会话或其他角色串聊。
-2. **群聊角色绑定**：在创建或编辑多 AI 群聊时，已登录的 Cue 成员可在成员角色设置中绑定指定官方 Agent 或自定义角色，让同一 Cue 账号以特定专业身份参与并行/评审/A2A 协作。
+1. **Official Agents vs custom roles**: open any Cue session — the **role bar** at the top shows:
+   - **"Sync Agents"**: pulls the official Agents configured under that account from the Cue cloud (each official Agent uses its own independent cloud conversation).
+   - **"+ Role"**: creates a local custom role (name + system prompt/persona). Each custom role has **fully isolated local message history and Topics**, so switching roles never mixes chats with the main session or other roles.
+2. **Group-chat role binding**: when creating or editing a multi-AI group chat, a signed-in Cue member can bind a specific official Agent or custom role in the member-role settings, so the same Cue account joins parallel / review / A2A collaboration in a specific professional role.
 
 <p align="center">
-  <img src="docs/screenshots/desktop-v05-cue-roles.png" alt="Cue 多角色栏：官方 Agent 与本地自定义角色独立会话（隐私已打码）" width="84%" />
+  <img src="docs/screenshots/desktop-v05-cue-roles.png" alt="Cue multi-role bar: official Agent sync and custom roles with isolated sessions (private info redacted)" width="84%" />
 </p>
 
-### 4. 多账号群聊协作
+### 4. Multi-account group collaboration
 
-1. 桌面端点击左侧栏 **「多 AI 协同群聊 +」**（移动端在 **「联系人 → 我的群聊 +」** 或顶部 `+` 菜单发起），勾选网页或协议成员（含 Cue / 小豆 / Dot / Hark / Muse）或添加 **「API/CLI」** 外部模型。
-2. 在顶部工具栏可设置 **共享上下文 & 技能**、编辑成员角色与绑定 Cue 角色、**沉淀本轮结论**、开启 **新话题** 或配置 **站点适配器**。
-3. 在输入框下方选择 **并行 / 评审流 / A2A 接力** 模式，输入消息并用 `@成员`、`@渠道` 或 `全体成员` 发起协作提问。
+1. On desktop, click **"Multi-AI group chat +"** in the left sidebar (on mobile, **"Contacts → My group chats +"** or the top `+` menu), tick web or protocol members (Cue / Xiaodou / Dot / Hark / Muse) or add an **"API/CLI"** external model.
+2. In the top toolbar you can set **shared context & Skills**, edit member roles and Cue role bindings, **save this round's conclusions**, **start a new topic**, or configure **site-selector adapters**.
+3. Below the input box, pick **Parallel / Review flow / A2A relay** mode, type a message, and use `@member`, `@channel`, or `@everyone` to start a collaborative question.
 
-### 5. 代理池、订阅测速与全局二级中转代理（桌面端 / 移动端）
+### 5. Proxy pools, subscription speed tests & global two-hop relay (desktop / mobile)
 
-#### 方式一：内置「路由器代理池」（推荐，支持订阅解析、测速与多对多绑定）
+#### Option 1: Built-in "router proxy pool" (recommended — subscription parsing, speed tests, many-to-many binding)
 
-1. 在左侧栏切换到 **「代理池」** 或从 **设置 → 管理代理池** 打开弹窗，点击 **「+ 新建池」**，支持两种节点来源：
-   - **订阅节点（桌面端）**：直接粘贴机场订阅链接（Clash YAML / Base64）或 `vmess://` / `vless://` / `ss://` / `trojan://` / `hysteria2://` / `tuic://` 节点链接并点击 **「拉取解析」**；支持关键词/地区过滤（如 `美国|日本|新加坡`）、勾选启用节点，并在内置随机本机端口隔离转发，不修改系统代理。
-   - **手动节点**：支持每行一条 HTTP / SOCKS5 节点、端口区间展开与 Resin `{account}` 粘性会话模板：
+1. Switch to **"Proxy pool"** in the left sidebar, or open it from **Settings → Manage proxy pool**, then click **"+ New pool"**. Two node sources are supported:
+   - **Subscription nodes (desktop)**: paste an airport subscription link (Clash YAML / Base64) or a `vmess://` / `vless://` / `ss://` / `trojan://` / `hysteria2://` / `tuic://` node link and click **"Fetch & parse"**. Supports keyword/region filtering (e.g. `USA|Japan|Singapore`), ticking nodes to enable, and isolated forwarding on built-in random local ports without changing the system proxy.
+   - **Manual nodes**: one HTTP / SOCKS5 node per line, port-range expansion, and Resin `{account}` sticky-session templates:
 
      ```text
      http://{account}:TOKEN@127.0.0.1:2260
@@ -128,37 +125,37 @@ Cross-platform (macOS / Windows / Android / iOS) multi-account manager for AI as
      socks5://user:pass@1.2.3.4:1080
      ```
 
-2. 点击 **「测速」** 按当前所选服务入口真实探测延迟并支持按延迟排序或「仅留可用」；勾选 **「绕过系统 TUN 直连节点」** 可避免与本机小火箭/Clash 形成双层死循环代理；在右侧勾选批量绑定的账号并可选 **「联动默认时区」**。
-3. 账号也可在 **「账号设置 → 池内指定节点」** 中固定使用池内某个节点，或在池内开启故障自动转移切换；搭配 [Resin](https://github.com/Resinat/Resin) 的 `http://{account}:TOKEN@host:port` 模板即可实现零端口维护的粘性 IP 分配。
+2. Click **"Speed test"** to measure real latency against the currently selected service entry point; sort by latency or "keep usable only". Tick **"Bypass system TUN, connect to nodes directly"** to avoid a double-proxy loop with a local Clash/Shadowrocket TUN. Tick accounts on the right to bind them in bulk, optionally **"Link default time zone"**.
+3. An account can also pin a specific pool node in **"Account settings → Pinned pool node"**, or enable automatic failover inside the pool. Combined with [Resin](https://github.com/Resinat/Resin)'s `http://{account}:TOKEN@host:port` template, sticky IPs work with zero port maintenance.
 
-#### 方式二：全局前置线路代理（二级链式代理：前置线路 → 落地 IP）
+#### Option 2: Global front-line proxy (two-hop chain: front-line → landing IP)
 
-1. 当需要让家宽/静态住宅落地 IP 经由高速中转线路访问，且本机不想开启系统全局代理时，在 **「路由器代理池」** 顶部勾选 **「全局前置线路代理（二级中转，免开本机系统代理）」**。
-2. 选择一个中转代理池（或特定池内节点）或直接手填前置节点地址（如 `http://127.0.0.1:7890` / `socks5://...`），按需勾选 **「绕过系统 TUN 直连节点」** 后点击 **「保存前置线路」**。
-3. 打开对应账号的 **「账号设置」**，勾选 **「经全局前置线路中转（二级链式代理：前置线路 → 落地 IP）」**，叠号会在本地自动建立链式隧道完成「前置线路 → 落地 IP」双层访问。
+1. When a home-broadband / static-residential landing IP needs to be reached through a fast transit line, and you don't want to turn on a system-wide proxy, tick **"Global front-line proxy (two-hop relay, no need to enable a system proxy)"** at the top of the **"Router proxy pool"**.
+2. Pick a transit proxy pool (or a specific node in a pool) or type a front-line node address directly (e.g. `http://127.0.0.1:7890` / `socks5://...`), tick **"Bypass system TUN, connect to nodes directly"** if needed, then click **"Save front-line"**.
+3. Open the account's **"Account settings"** and tick **"Route via global front-line relay (two-hop chain: front-line → landing IP)"**. Kartel AI builds the chained tunnel locally to complete the `front-line → landing IP` two-layer access.
 
 <p align="center">
-  <img src="docs/screenshots/desktop-v05-proxy-pool.png" alt="路由器代理池与全局前置线路二级中转设置（订阅与节点隐私已打码）" width="84%" />
+  <img src="docs/screenshots/desktop-v05-proxy-pool.png" alt="Router proxy pool and global front-line two-hop relay settings (subscription and node details redacted)" width="84%" />
 </p>
 
-#### 方式三：单账号绑定 Clash Verge 多端口（Windows / macOS）
+#### Option 3: Per-account Clash Verge multi-port binding (Windows / macOS)
 
-1. **添加全局扩展脚本**：打开 **Clash Verge**，进入左侧 **「订阅」** 页面，找到 **「全局扩展脚本」**，右键选择 **「编辑文件」**，写入以下脚本：
+1. **Add a global extension script**: open **Clash Verge**, go to the **"Subscriptions"** page, find **"Global extension script"**, right-click and choose **"Edit file"**, then paste this script:
 
    <p align="center">
-     <img src="docs/screenshots/clash-verge-script.jpg" alt="Clash Verge 全局扩展脚本右键编辑" width="76%" />
+     <img src="docs/screenshots/clash-verge-script.jpg" alt="Clash Verge global extension script, right-click to edit" width="76%" />
    </p>
 
    ```js
    function main(config) {
-     const count = 5;          // 代理数量可自行更改
-     const startPort = 17891;  // 起始端口号可自行更改
+     const count = 5;          // change the number of proxies as needed
+     const startPort = 17891;  // change the starting port as needed
      const allNames = (config.proxies || []).map(p => p.name);
 
      const accGroups = [];
      const accListeners = [];
      for (let i = 1; i <= count; i++) {
-       const name = `账号${i}出口`;
+       const name = `Account ${i} exit`;
        accGroups.push({ name, type: "select", proxies: [...allNames] });
        accListeners.push({
          name: `acc${i}`,
@@ -175,168 +172,170 @@ Cross-platform (macOS / Windows / Android / iOS) multi-account manager for AI as
    }
    ```
 
-2. **为每个出口分组选择节点**：保存并启用脚本后，在 Clash Verge 左侧 **「代理」** 页面会出现 `账号1出口`、`账号2出口` 等策略组，分别为每个分组选择不同的代理节点。
+2. **Pick a node for each exit group**: after saving and enabling the script, the Clash Verge **"Proxies"** page shows policy groups like `Account 1 exit`, `Account 2 exit`, etc. Pick a different proxy node for each group.
 
    <p align="center">
-     <img src="docs/screenshots/clash-verge-groups.jpg" alt="Clash Verge 为每个账号策略组选择不同节点" width="76%" />
+     <img src="docs/screenshots/clash-verge-groups.jpg" alt="Clash Verge: pick a node for each per-account exit group" width="76%" />
    </p>
-3. **在叠号中绑定端口并测试**：打开叠号对应账号的 **「账号设置」**，在 **「独立代理（HTTP / SOCKS5）」** 中填入对应本地代理地址（如 `http://127.0.0.1:17891` ～ `http://127.0.0.1:17895`），点击 **「测速查IP」** 验证出口 IP 即可；也可在下方搭配 **「自定义时区」**。
+3. **Bind ports in Kartel AI and test**: open the account's **"Account settings"** and enter the matching local proxy address in **"Dedicated proxy (HTTP / SOCKS5)"** (e.g. `http://127.0.0.1:17891` through `http://127.0.0.1:17895`), then click **"Test and check IP"** to verify the exit IP. You can also set a **"Custom time zone"** below it.
 
-> **平台补充说明**：Android 由于系统机制限制，暂不支持为每个账号单独配置底层独立代理；macOS / iOS 使用 Shadowrocket（小火箭）无法按端口分流，可使用内置「订阅节点」代理池或支持多 `listeners` 入站的 Clash 类客户端。
+> **Platform notes**: Android cannot configure a separate underlying proxy per account due to system limitations. On macOS / iOS, Shadowrocket cannot split traffic by port — use the built-in subscription-node proxy pool, or a Clash-style client that supports multiple `listeners`.
 
 <p align="center">
-  <img src="docs/screenshots/proxy-muse1.jpg" alt="Muse1 独立代理配置" width="240" />
-  <img src="docs/screenshots/proxy-muse2.jpg" alt="Muse2 独立代理配置" width="240" />
-  <img src="docs/screenshots/proxy-muse3.jpg" alt="Muse3 独立代理配置" width="240" />
+  <img src="docs/screenshots/proxy-muse1.jpg" alt="Muse account 1: dedicated proxy settings" width="240" />
+  <img src="docs/screenshots/proxy-muse2.jpg" alt="Muse account 2: dedicated proxy settings" width="240" />
+  <img src="docs/screenshots/proxy-muse3.jpg" alt="Muse account 3: dedicated proxy settings" width="240" />
 </p>
 
-### 6. 导入 Cookie 登录（解决 Google OAuth 无法内嵌登录）
+### 6. Cookie import login (works around Google OAuth not being embeddable)
 
-1. **两种 Cookie 导入方式的区别（Muse · Meta）**：
-   - **仅导入 `muse.ai` 的 Cookie**（如复制 `Cookie:` 请求头或仅导出 `muse.ai` 单域）：可以**正常登录使用 Muse 对话、Space 与同步额度**；但由于 `muse.ai` 页面本身不返回邮箱且缺少 `.meta.com` 凭据，**无法自动识别邮箱**（Muse 设置里点「Meta 账户」也会处于未登录状态）。此时账号会显示为「已登录账号」，可在新增时填写备注名，或点击卡片下方的 **「手动改名」** 自行命名。
-   - **同时导入 `muse.ai` + `meta.com` 的 Cookie（推荐）**：不仅能正常使用 Muse，应用还会**自动从 Meta 账户中心（`accountscenter.meta.com`）识别并更新真实邮箱**，点开「Meta 账户」也会保持已登录状态。
-2. **多域名 Cookie 导出方法**：推荐使用 Chrome 插件 **Get cookies.txt LOCALLY**，点击 **Export All Cookies**（或在 `muse.ai` 与 `accountscenter.meta.com` 页面分别点右上角 **Copy** 后上下拼接）得到 Netscape `cookies.txt` 或 JSON 数组后直接粘贴；应用会自动过滤，只导入当前服务允许域名（`.muse.ai`、`.meta.com` 等）的 Cookie，无需担心混入其他网站。
-3. **导入操作入口**：点击服务栏右上角 **「+ 新增」**，在 **「导入 Cookie（可选）」** 中粘贴后点击 **「创建并打开」** 即可直接进入已登录状态；也可在已有账号的 **「账号设置（编辑图标）」** 中粘贴并点击 **「导入 Cookie」** 覆盖更新。
+1. **Two ways to import Cookies (Muse · Meta)**:
+   - **Import only `muse.ai` cookies** (e.g. copy the `Cookie:` request header, or export only the `muse.ai` domain): Muse chat, Space, and quota sync work normally. But because the `muse.ai` page itself does not return an email and the `.meta.com` credentials are missing, the **email cannot be auto-detected** (clicking "Meta account" in Muse settings will show as signed out). The account shows as "Signed-in account"; you can set a display name when adding it, or use **"Rename manually"** under the card.
+   - **Import `muse.ai` + `meta.com` cookies together (recommended)**: everything above works, and the app **automatically detects and updates the real email from Meta Account Center (`accountscenter.meta.com`)**; "Meta account" stays signed in.
+2. **How to export cookies for multiple domains**: use the Chrome extension **Get cookies.txt LOCALLY**, click **Export All Cookies** (or click **Copy** on the `muse.ai` and `accountscenter.meta.com` pages and paste the two parts together) to get a Netscape `cookies.txt` or JSON array, then paste it in. The app automatically filters to only the domains each service allows (`.muse.ai`, `.meta.com`, etc.), so other sites' cookies mixed in are harmless.
+3. **Where to import**: click **"+ Add"** at the top right of the service column, paste into **"Import Cookie (optional)"**, then click **"Create and open"** to go straight in signed in. You can also paste into an existing account's **"Account settings (edit icon)"** and click **"Import Cookie"** to overwrite it.
 
-### 7. 多端加密同步（桌面端 ↔ iOS / Android）
+### 7. Encrypted multi-device sync (desktop ↔ iOS / Android)
 
-1. **同步范围控制**：同步面板顶部可展开 **「选择账号」** 按需勾选同步成员，并可按需勾选 **「同步 / 导出时包含账号代理配置」**（跨设备默认关闭）。
-2. **局域网直传扫码（默认）**：
-   - 发送端在桌面端 **「同步」** 或移动端 **「我的 → 多端加密同步」** 点击 **「开启共享」**，自动过滤 TUN/虚拟网卡并生成二维码（3 分钟或最多 3 次拉取后关闭）。
-   - iOS / Android 端在同局域网下点击 **「扫码直接同步」** 即可完成拉取、解密与增量合并；桌面端也可直接粘贴 `maam-sync://...` 同步串拉取。
-3. **官网 / Cloudflare 加密中转通道（默认关闭，按需开启）**：
-   - 跨网络或代理限制局域网直连时，可在发送端勾选 **「启用官网 / Cloudflare 加密中转通道」**（内置默认通道 `https://sync.ldjx7.qzz.io`，也支持自建 `relay-worker/`）。
-   - 每次同步本地随机生成一次性 256-bit 密钥做 `AES-256-GCM` 端到端加密，密钥仅含于二维码/同步串 `#` 片段中且绝不上传服务端，3 分钟或拉取上限后自动彻底销毁。
-4. **多后端云端自动同步（WebDAV / GitHub 私有 Gist / 自建 Cloudflare / 自定义 HTTP）**：
-   - 切换至 **「云端自动同步」** 标签页选择任意私有存储后端（`WebDAV`、`GitHub Gist` PAT 留空自动建私有 Gist、自建 `Cloudflare Worker` 持久化槽位、或支持 `GET/PUT` 的自定义 HTTP/S3/R2 端点），输入至少 4 位端到端加密口令即可上传或拉取。
-   - 在 **「无感自动同步」** 中可开启 **启动自动拉取**、**账号登录 / 导入 Cookie 后即时自动推送**、**切回前台 / 切到失效账号时自动拉取恢复** 与 **后台定时推送**（按单账号登录时间戳合并防旧覆盖新）；支持生成 `maam-cloud-cfg://` 配置二维码供其他设备扫码一键绑定。
-5. **`.maam` 加密备份文件**：
-   - 切换至 **「加密备份文件」** 标签页，设置口令即可导出/导入 `.maam` 加密包，落盘按只增不删原则合并，保留接收端已有数据。
+1. **Sync scope control**: expand **"Select accounts"** at the top of the sync panel to choose which accounts sync, and optionally tick **"Include account proxy settings in sync / export"** (off by default across devices).
+2. **LAN direct transfer via QR code (default)**:
+   - On the sending device, click **"Start sharing"** in **"Sync"** on desktop (or **"Me → Multi-device encrypted sync"** on mobile). It filters out TUN/virtual adapters, finds the real physical LAN IP, and generates a QR code that closes after 3 minutes or 3 pulls.
+   - On iOS / Android on the same LAN, tap **"Scan to sync directly"** to pull, decrypt, and incrementally merge. Desktop can also paste a `maam-sync://...` sync string to pull directly.
+3. **Cloudflare encrypted relay (off by default, enable when needed)**:
+   - When a direct LAN connection is not possible (different networks, or a proxy blocking it), tick **"Enable official / Cloudflare encrypted relay"** on the sender (built-in default relay `https://sync.ldjx7.qzz.io`; you can also self-host `relay-worker/`).
+   - Every sync generates a fresh one-time 256-bit key locally for `AES-256-GCM` end-to-end encryption. The key only ever appears in the QR code / sync string `#` fragment and is never uploaded; after 3 minutes or the pull limit it is destroyed completely.
+4. **Multi-backend automatic cloud sync (WebDAV / GitHub private Gist / self-hosted Cloudflare / custom HTTP)**:
+   - Switch to the **"Automatic cloud sync"** tab and pick any private storage backend (`WebDAV`, `GitHub Gist` with the PAT left blank to auto-create a private Gist, a self-hosted `Cloudflare Worker` persistent slot, or a custom HTTP/S3/R2 endpoint supporting `GET/PUT`). Enter an end-to-end encryption passphrase of at least 4 characters to upload or pull.
+   - Under **"Seamless auto-sync"** you can enable **auto-pull on launch**, **instant auto-push after login / Cookie import**, **auto-pull on returning to the foreground / when an account goes stale**, and **background scheduled pushes** (merged by per-account login timestamp, so old data never overwrites new). You can also generate a `maam-cloud-cfg://` config QR code for other devices to scan and bind in one step.
+5. **`.maam` encrypted backup files**:
+   - Switch to the **"Encrypted backup file"** tab, set a passphrase, and export/import a `.maam` encrypted package. It merges append-only, keeping the receiving device's existing data.
 
 ---
 
-## 界面预览
+## Interface preview
 
-### 桌面端实机预览（v0.5，敏感信息已脱敏）
+> Screenshots below show the upstream v0.5 interface (in Chinese). The Kartel AI interface itself is in English and Indonesian.
+
+### Desktop (v0.5, sensitive info redacted)
 
 <p align="center">
-  <img src="docs/screenshots/desktop-v05-overview.png" alt="v0.5 桌面端主界面：微信风格三栏布局、全平台列表与紧凑额度行" width="90%" />
+  <img src="docs/screenshots/desktop-v05-overview.png" alt="v0.5 desktop main interface: three-column layout, all-platform list and compact quota rows" width="90%" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/desktop-v05-settings-general.png" alt="桌面端设置：语言、字体与界面缩放、托盘、自动审批与协议直连" width="49%" />
-  <img src="docs/screenshots/desktop-v05-settings-notify.png" alt="桌面端设置：消息提醒与提示音、保活间隔与快捷键" width="49%" />
+  <img src="docs/screenshots/desktop-v05-settings-general.png" alt="Desktop settings: language, font and interface scaling, tray, auto-approval and direct protocol" width="49%" />
+  <img src="docs/screenshots/desktop-v05-settings-notify.png" alt="Desktop settings: message alerts and sounds, keep-alive interval and hotkeys" width="49%" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/desktop-v05-proxy-pool.png" alt="路由器代理池：订阅节点解析与全局前置线路二级中转" width="49%" />
-  <img src="docs/screenshots/desktop-v05-cue-roles.png" alt="Cue 多角色栏：官方 Agent 同步与自定义角色独立会话" width="49%" />
+  <img src="docs/screenshots/desktop-v05-proxy-pool.png" alt="Router proxy pool: subscription node parsing and global front-line two-hop relay" width="49%" />
+  <img src="docs/screenshots/desktop-v05-cue-roles.png" alt="Cue multi-role bar: official Agent sync and custom roles with isolated sessions" width="49%" />
 </p>
 
-### 群聊与导入登录（桌面端）
+### Group chat & cookie import (desktop)
 
 <p align="center">
-  <img src="docs/screenshots/desktop-group-chat.png" alt="多账号群聊协作（A2A 接力与外部 Agent）" width="49%" />
-  <img src="docs/screenshots/desktop-cookie-import.png" alt="新增账号直接导入 Cookie" width="49%" />
+  <img src="docs/screenshots/desktop-group-chat.png" alt="Multi-account group collaboration (A2A relay and external agents)" width="49%" />
+  <img src="docs/screenshots/desktop-cookie-import.png" alt="Add an account by importing a Cookie directly" width="49%" />
 </p>
 
 ### macOS
 
 <p align="center">
-  <img src="docs/screenshots/macos-muse.png" alt="macOS Muse 多账号管理与额度同步" width="49%" />
-  <img src="docs/screenshots/macos-hark.png" alt="macOS Hark 账号与双上限额度" width="49%" />
+  <img src="docs/screenshots/macos-muse.png" alt="macOS: Muse multi-account management and quota sync" width="49%" />
+  <img src="docs/screenshots/macos-hark.png" alt="macOS: Hark accounts and dual-limit quota" width="49%" />
 </p>
 
 ### Windows
 
 <p align="center">
-  <img src="docs/screenshots/windows-muse.png" alt="Windows Muse 多账号管理与额度同步" width="49%" />
-  <img src="docs/screenshots/windows-hark.png" alt="Windows Hark 账号与双上限额度" width="49%" />
+  <img src="docs/screenshots/windows-muse.png" alt="Windows: Muse multi-account management and quota sync" width="49%" />
+  <img src="docs/screenshots/windows-hark.png" alt="Windows: Hark accounts and dual-limit quota" width="49%" />
 </p>
 
 ### Android
 
 <p align="center">
-  <img src="docs/screenshots/android-muse-accounts.png" alt="Android Muse 多账号与额度" width="210" />
-  <img src="docs/screenshots/android-hark-accounts.png" alt="Android Hark 账号与双上限额度" width="210" />
-  <img src="docs/screenshots/android-muse-chat.png" alt="Android 独立会话隔离界面" width="210" />
-  <img src="docs/screenshots/android-update-modal.png" alt="Android 应用内检查更新" width="210" />
+  <img src="docs/screenshots/android-muse-accounts.png" alt="Android: Muse multi-account and quota" width="210" />
+  <img src="docs/screenshots/android-hark-accounts.png" alt="Android: Hark accounts and dual-limit quota" width="210" />
+  <img src="docs/screenshots/android-muse-chat.png" alt="Android: isolated session interface" width="210" />
+  <img src="docs/screenshots/android-update-modal.png" alt="Android: in-app update check" width="210" />
 </p>
 
 ---
 
-## 下载与安装
+## Download & install
 
-前往 [GitHub Releases](https://github.com/ldjx7/multi-agent-account-manager/releases) 下载对应平台安装包：
+Go to [GitHub Releases](https://github.com/nalakara/kartel-ai/releases) to download the installer for your platform:
 
-| 平台 | 下载文件 | 架构 / 系统要求 |
+| Platform | Download file | Architecture / requirements |
 | --- | --- | --- |
-| macOS | `account-manager-macos-universal.dmg` | Apple Silicon & Intel（macOS 14.0+） |
-| Windows | `account-manager-windows-x64-setup.exe` | x64（Windows 10 / 11） |
-| Android | `account-manager-android-universal-release.apk` | 通用 ABI（Android 7.0+） |
-| iOS | `account-manager-ios-unsigned.ipa` | arm64 未签名安装包（iOS 17.0+，需自签） |
+| macOS | `account-manager-macos-universal.dmg` | Apple Silicon & Intel (macOS 14.0+) |
+| Windows | `account-manager-windows-x64-setup.exe` | x64 (Windows 10 / 11) |
+| Android | `account-manager-android-universal-release.apk` | Universal ABI (Android 7.0+) |
+| iOS | `account-manager-ios-unsigned.ipa` | arm64 unsigned package (iOS 17.0+, needs self-signing) |
 
-> `account-manager-macos-universal.app.tar.gz` 仅用于 macOS 应用内自动更新，首次安装请下载 `.dmg`。
+> `account-manager-macos-universal.app.tar.gz` is only for macOS in-app auto-updates. For a first install, download the `.dmg`.
 
-### macOS 安装注意事项
+### macOS install notes
 
-1. **拖入应用程序目录**：打开 `account-manager-macos-universal.dmg` 后，请务必将 `叠号.app` 拖入 `/Applications`（应用程序）文件夹再启动。切勿直接在 DMG 挂载镜像中运行，否则无法写入替换，应用内自动更新将改为打开解压目录提示手动替换。
-2. **提示「“叠号”已损坏，无法打开」或「无法验证开发者」**：
-   - 因未购买 Apple 付费开发者证书签名与公证（Notarization），macOS Gatekeeper 会对浏览器下载的应用附加隔离属性 `com.apple.quarantine`，从而触发「已损坏」拦截提示。
-   - **解决方法一（推荐，终端移除隔离属性）**：
-
-     ```bash
-     xattr -rd com.apple.quarantine /Applications/叠号.app
-     ```
-
-     若提示权限不足，可使用：
+1. **Drag into the Applications folder**: after opening `account-manager-macos-universal.dmg`, drag `Kartel AI.app` into `/Applications` before launching. Do not run it directly from the mounted DMG, or it cannot write/replace itself and in-app auto-update will instead open the extracted folder and ask you to replace it manually.
+2. **"Kartel AI is damaged and can't be opened" / "can't verify the developer"**:
+   - Because no paid Apple Developer certificate was purchased for signing and notarization, macOS Gatekeeper attaches the quarantine attribute `com.apple.quarantine` to browser downloads, which triggers the "damaged" warning.
+   - **Fix 1 (recommended — remove the quarantine attribute in Terminal)**:
 
      ```bash
-     sudo xattr -rd com.apple.quarantine /Applications/叠号.app
+     xattr -rd com.apple.quarantine /Applications/Kartel\ AI.app
      ```
 
-   - **解决方法二（系统设置放行）**：先点击一次「取消」，随后打开「系统设置 → 隐私与安全性」，在页面底部找到被拦截提示并点击「仍要打开」。
-   - 若直接打开 `.dmg` 也提示异常，可先在终端对 `.dmg` 执行一次 `xattr -d com.apple.quarantine ~/Downloads/account-manager-macos-universal.dmg`。
-3. **数据保留**：账号配置保存在 `~/Library/Application Support/com.ldjx.accountmanager/`，Web 登录态保存在系统 `WKWebsiteDataStore` 中。后续覆盖安装或应用内更新均不会丢失已登录账号。
+     If you get a permission error, use:
 
-### Windows 安装注意事项
+     ```bash
+     sudo xattr -rd com.apple.quarantine /Applications/Kartel\ AI.app
+     ```
 
-1. **SmartScreen 安全拦截（「Windows 已保护你的电脑」）**：
-   - 因安装包未使用付费 EV/OV 代码签名证书签名，首次运行 `account-manager-windows-x64-setup.exe` 时 Microsoft Defender SmartScreen 可能弹出拦截窗口。
-   - 点击窗口中的 **「更多信息」**，再点击 **「仍要运行」** 即可正常安装。
-2. **安全软件误报与校验**：
-   - 若杀毒软件误报拦截，可在 Release 页面查看 `latest.json` 中 `platforms.windows.sha256` 的官方哈希，与本地安装包核对一致后放行：
+   - **Fix 2 (allow it in System Settings)**: click "Cancel", then open "System Settings → Privacy & Security", find the blocked-app notice at the bottom of the page, and click "Open Anyway".
+   - If opening the `.dmg` itself shows an error, run `xattr -d com.apple.quarantine ~/Downloads/account-manager-macos-universal.dmg` in Terminal first.
+3. **Data is kept**: account settings are saved in `~/Library/Application Support/com.nalakara.kartel-ai/`, and web login state lives in the system `WKWebsiteDataStore`. Reinstalling over the old copy or updating in-app will not lose signed-in accounts.
+
+### Windows install notes
+
+1. **SmartScreen ("Windows protected your PC")**:
+   - The installer is not signed with a paid EV/OV code-signing certificate, so Microsoft Defender SmartScreen may block the first run of `account-manager-windows-x64-setup.exe`.
+   - Click **"More info"** in the window, then **"Run anyway"** to install normally.
+2. **Antivirus false positives & verification**:
+   - If antivirus software blocks it by mistake, check the `platforms.windows.sha256` hash in `latest.json` on the Releases page and compare it with your local installer before allowing it:
 
      ```powershell
      Get-FileHash .\account-manager-windows-x64-setup.exe -Algorithm SHA256
      ```
 
-3. **WebView2 运行时依赖**：
-   - 依赖系统内置的 Microsoft Edge WebView2 Runtime。Windows 11 默认已自带；部分精简版或老旧 Windows 10 若首次打开空白或无法启动，请前往 [Microsoft Edge WebView2 官方下载页](https://developer.microsoft.com/microsoft-edge/webview2/) 安装「常青独立安装程序（x64）」。
-4. **安装权限与数据保留**：
-   - 如安装到受系统保护目录需通过 UAC 授权。账号配置与各账号独立 WebView2 数据目录均保存在 `%APPDATA%\com.ldjx.accountmanager\`，覆盖安装或应用内更新均不会清除已有登录状态。
+3. **WebView2 runtime dependency**:
+   - Requires the Microsoft Edge WebView2 Runtime built into the system. Windows 11 includes it by default; on some slimmed-down or older Windows 10 installs, if the first launch shows a blank page or fails to start, install the "Evergreen Standalone Installer (x64)" from the [official Microsoft Edge WebView2 download page](https://developer.microsoft.com/microsoft-edge/webview2/).
+4. **Install permissions & data is kept**:
+   - Installing to a system-protected directory requires UAC approval. Account settings and each account's separate WebView2 data folder are saved under `%APPDATA%\com.nalakara.kartel-ai\`; reinstalling over the old copy or updating in-app will not clear existing login state.
 
-### Android 安装注意事项
+### Android install notes
 
-1. **允许安装未知来源应用**：首次安装 `.apk` 以及使用应用内更新时，系统会要求授予「允许安装未知来源应用」权限，授权后返回即可调起系统安装器覆盖更新。
-2. **WebView 内核要求**：多账号隔离依赖 Android System WebView 的 `MULTI_PROFILE` 能力；如提示不支持，请在应用商店或系统更新中升级 Android System WebView（或 Chrome）。
-3. **签名一致说明**：所有 Release APK 均使用固定发布密钥签名，可直接覆盖升级并完整保留多账号登录态。
+1. **Allow installing apps from unknown sources**: the first `.apk` install, and in-app updates, require the "Allow installing apps from unknown sources" permission. Grant it and go back — the system installer will launch the overlay update.
+2. **WebView version required**: multi-account isolation depends on Android System WebView's `MULTI_PROFILE` capability. If it reports unsupported, update Android System WebView (or Chrome) from the app store or system update.
+3. **Signature consistency**: all Release APKs are signed with the same fixed release key, so they can be installed directly over the old version with multi-account login state fully kept.
 
-### iOS 安装注意事项
+### iOS install notes
 
-1. **自签安装**：`account-manager-ios-unsigned.ipa` 为未签名构建，可使用 **Sideloadly / SideStore / AltStore** 搭配个人 Apple ID 自签安装到 iPhone（需 iOS 17.0+）。
-2. **首次打开信任证书**：安装后首次打开若提示「未受信任的开发者」，请前往 **「设置 → 通用 → VPN 与设备管理」** 信任对应开发者证书（iOS 16+ 如提示开启开发者模式，前往 **「设置 → 隐私与安全性 → 开发者模式」** 打开并重启即可）。
-3. **7 天续签与数据保留**：免费个人 Apple ID 签名有效期为 7 天，到期前使用同一工具和账号原位重签/续期即可保留本地账号与登录态（也可通过 SideStore 无线续签）。
-4. **权限说明**：使用扫码直传同步功能时，请按系统弹窗授予「相机」与「本地网络」权限。
+1. **Self-sign to install**: `account-manager-ios-unsigned.ipa` is an unsigned build. Use **Sideloadly / SideStore / AltStore** with a personal Apple ID to self-sign and install it on an iPhone (iOS 17.0+).
+2. **Trust the developer on first launch**: if the first launch says "Untrusted Developer", go to **"Settings → General → VPN & Device Management"** and trust the developer certificate (on iOS 16+, if it asks to enable Developer Mode, go to **"Settings → Privacy & Security → Developer Mode"**, turn it on, and restart).
+3. **7-day re-signing & data is kept**: a free personal Apple ID signature lasts 7 days. Before it expires, re-sign/renew in place with the same tool and account to keep local accounts and login state (SideStore can also renew wirelessly).
+4. **Permissions**: when using the QR-code direct sync feature, grant "Camera" and "Local Network" permissions when the system prompts appear.
 
 ---
 
-## 应用内更新与发版
+## In-app updates & releasing
 
-- **客户端检查更新**：桌面端点击左侧栏底部「更新」按钮，移动端在 **「我的 → 检查更新」** 检查最新版本，可一键下载校验安装（iOS 跳转至发布页下载最新 IPA）；启动后也会静默检查一次并展示红点提醒。
-- **维护者发布新版本**：
-  1. 同步更新 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 和 `src-tauri/tauri.conf.json` 中的应用版本号。
-  2. 提交并推送 `v*` 标签（GitHub Actions 将自动编译四端安装包（macOS / Windows / Android / iOS）、生成 `latest.json` 并创建 Release）：
+- **Check for updates in the app**: on desktop, click the "Update" button at the bottom of the left sidebar; on mobile, go to **"Me → Check for updates"**. You can download, verify, and install with one click (iOS jumps to the release page to download the latest IPA). The app also silently checks once at startup and shows a red-dot reminder.
+- **Maintainers releasing a new version**:
+  1. Update the app version in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
+  2. Commit and push a `v*` tag (GitHub Actions will automatically build the four-platform installers (macOS / Windows / Android / iOS), generate `latest.json`, and create the Release):
 
      ```bash
      git tag v0.5.0
@@ -345,9 +344,9 @@ Cross-platform (macOS / Windows / Android / iOS) multi-account manager for AI as
 
 ---
 
-## 本地开发
+## Local development
 
-环境要求：Node.js 22+、Rust 1.85+；Android 构建需配置 Android SDK 与 NDK 26+；iOS 构建需在 macOS 上安装 Xcode。
+Requirements: Node.js 22+, Rust 1.85+. Android builds need the Android SDK and NDK 26+ configured; iOS builds need Xcode on macOS.
 
 ```bash
 npm ci
@@ -359,8 +358,8 @@ cd relay-worker && npx wrangler deploy
 
 ---
 
-## 参考与致谢
+## References & thanks
 
-- [qybaihe/botark](https://github.com/qybaihe/botark)：参考了其原生协议直连工作台思路，用于完善 Muse（Noise + Protobuf）、Hark 原生会话收发及富媒体协议回传能力。
-- [Resinat/Resin](https://github.com/Resinat/Resin)：参考了其代理池网关的粘性路由（Sticky Session）与 `{account}` 会话分流设计，用于构建叠号内置路由器代理池与故障自动转移机制。
-- 本项目已加入并致谢 [LINUX DO](https://linux.do/) 开源社区，基于 [Apache-2.0](LICENSE) 协议开源。
+- [qybaihe/botark](https://github.com/qybaihe/botark): the native-protocol direct-chat workbench approach was referenced to build out Muse (Noise + Protobuf), Hark native session send/receive, and rich-media protocol replies.
+- [Resinat/Resin](https://github.com/Resinat/Resin): the proxy-pool gateway's sticky routing and `{account}` session splitting were referenced to build the built-in router proxy pool and automatic failover.
+- This project is open source under [Apache-2.0](LICENSE).
